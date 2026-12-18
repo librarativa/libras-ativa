@@ -134,7 +134,7 @@ footer .slogan{font-size:1.25rem;font-weight:800;color:#fff}
 footer a{color:#ffd7e2}
 
 /* ===== Modais ===== */
-.overlay{position:fixed;inset:0;z-index:100;background:rgba(7,28,63,.66);display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 14px calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+.overlay{position:fixed;inset:0;z-index:250;background:rgba(7,28,63,.66);display:none;align-items:flex-start;justify-content:center;overflow-y:auto;padding:22px 14px calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
 .overlay.open{display:flex}
 .modal{background:#fff;border-radius:22px;max-width:520px;width:100%;padding:28px;box-shadow:0 34px 80px rgba(0,0,0,.45);animation:pop .28s ease both;position:relative}
 .modal.wide{max-width:860px}
@@ -245,7 +245,7 @@ table.list th{background:var(--navy);color:#fff}
 .drop-zone{border:3px dashed #b9c9e8;border-radius:16px;padding:22px;text-align:center;background:#f8faff;margin-bottom:14px}
 .drop-zone.drag{border-color:var(--wine);background:#fdf0f4}
 .drop-zone img{max-height:180px;border-radius:12px;margin-top:10px}
-.toast{position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%) translateY(80px);z-index:300;background:var(--navy2);color:#fff;font-weight:700;border-radius:999px;padding:14px 26px;box-shadow:0 18px 40px rgba(0,0,0,.4);opacity:0;transition:all .3s;max-width:92vw;text-align:center}
+.toast{position:fixed;left:50%;bottom:calc(22px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%) translateY(80px);z-index:500;background:var(--navy2);color:#fff;font-weight:700;border-radius:999px;padding:14px 26px;box-shadow:0 18px 40px rgba(0,0,0,.4);opacity:0;transition:all .3s;max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .countdown{font-variant-numeric:tabular-nums;font-weight:800}
 
@@ -957,10 +957,21 @@ function bindGoto(root){
 <script>
 "use strict";
 /* ---------- Modais ---------- */
-function openOverlay(id){ $(id).classList.add("open"); }
+var lastFocusedBeforeOverlay=null;
+function openOverlay(id){
+  var ov=$(id); if(!ov) return;
+  if(!ov.classList.contains("open")) lastFocusedBeforeOverlay=document.activeElement;
+  ov.classList.add("open");
+  setTimeout(function(){
+    var target=ov.querySelector("[data-autofocus]")||ov.querySelector("input,select,textarea,button:not([disabled])")||ov.querySelector(".modal");
+    if(target){ if(target.classList&&target.classList.contains("modal")) target.setAttribute("tabindex","-1"); try{target.focus({preventScroll:true});}catch(e){target.focus();} }
+  },30);
+}
 function closeOverlay(id){
+  if(id==="publishOverlay" && typeof closePublishFlow==="function"){ closePublishFlow(); return; }
   $(id).classList.remove("open");
   if(id==="playerOverlay") stopPlayer();
+  if(lastFocusedBeforeOverlay&&document.contains(lastFocusedBeforeOverlay)){ try{lastFocusedBeforeOverlay.focus({preventScroll:true});}catch(e){} }
 }
 document.querySelectorAll("[data-close]").forEach(function(b){
   b.addEventListener("click",function(){ closeOverlay(b.getAttribute("data-close")); });
@@ -2238,10 +2249,13 @@ function renderCalendar(c){
 
 /* ---------- Backup, baixar HTML, importar/exportar ---------- */
 function downloadBlob(blob,name){
+  var url=URL.createObjectURL(blob);
   var a=document.createElement("a");
-  a.href=URL.createObjectURL(blob); a.download=name;
+  a.href=url; a.download=name;
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
+  /* Arquivo grande: não revogar cedo, para o navegador concluir o download. */
+  setTimeout(function(){ URL.revokeObjectURL(url); },120000);
+  return url;
 }
 function exportableState(){
   var copy=JSON.parse(JSON.stringify(state));
@@ -2369,12 +2383,15 @@ function publishActions(buttons){
   buttons.forEach(function(b){
     var btn=document.createElement("button");
     btn.type="button"; btn.className="btn "+(b.cls||"btn-light"); btn.textContent=b.label;
+    if(b.focus) btn.setAttribute("data-autofocus","1");
     btn.addEventListener("click",b.onClick); box.appendChild(btn);
+    if(b.focus) setTimeout(function(){ try{btn.focus({preventScroll:true});}catch(e){btn.focus();} },30);
   });
 }
 function closePublishFlow(){
   if(publishJob){ publishJob.cancelled=true; if(publishJob.reader){ try{publishJob.reader.abort();}catch(e){} } }
   $("publishOverlay").classList.remove("open");
+  if(typeof lastFocusedBeforeOverlay!=="undefined"&&lastFocusedBeforeOverlay&&document.contains(lastFocusedBeforeOverlay)){ try{lastFocusedBeforeOverlay.focus({preventScroll:true});}catch(e){} }
 }
 $("publishClose").addEventListener("click",closePublishFlow);
 function openPublishFlow(){
@@ -2383,7 +2400,7 @@ function openPublishFlow(){
   }
   save();
   var job={cancelled:false,reader:null}; publishJob=job;
-  $("publishOverlay").classList.add("open");
+  openOverlay("publishOverlay");
   $("publishBar").style.width="0";
   $("publishBody").innerHTML="<p>Conferindo conteúdos, capas e MP4 deste aparelho…</p>"
     +"<p>Salvar no admin sozinho ainda <b>não</b> publica para o visitante. Publicar é gerar este arquivo e colocar no link.</p>";
@@ -2419,7 +2436,7 @@ function openPublishFlow(){
     $("publishStatus").textContent=tooBig?"Confira o tamanho antes de gerar.":"Pronto para gerar o arquivo.";
     publishActions([
       {label:"Cancelar",cls:"btn-light",onClick:closePublishFlow},
-      {label:tooBig?"Entendi o risco, gerar mesmo assim":"🚀 Gerar e baixar arquivo",cls:"btn-gold",
+      {label:tooBig?"Entendi o risco, gerar mesmo assim":"🚀 Gerar e baixar arquivo",cls:"btn-gold",focus:true,
        onClick:function(){ generatePublishFile(job); }}
     ]);
   }).catch(function(e){
@@ -2446,11 +2463,12 @@ function generatePublishFile(job){
         if(job.cancelled) return;
         try{
           var html=buildPublishedHtml(publicStateForPublish(media),media);
-          downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),"libras-ativa-publicar.html");
+          var downloadUrl=downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),"libras-ativa-publicar.html");
           $("publishBar").style.width="100%";
           $("publishBody").innerHTML="<div class='notice ok'><b>✓ Arquivo baixado: libras-ativa-publicar.html</b> ("+fmtBytes(html.length)+")</div>"
             +"<p><b>1.</b> Manda este arquivo <b>libras-ativa-publicar.html</b> para o Muse aqui na conversa.<br>"
             +"<b>2.</b> Eu publico no mesmo link.<br><b>3.</b> Visitante vê a atualização.</p>"
+            +"<p>Se o download não começou, toque aqui: <a href=\""+downloadUrl+"\" download=\"libras-ativa-publicar.html\"><b>⬇ Baixar libras-ativa-publicar.html</b></a></p>"
             +"<p>Salvar no admin sozinho ainda não publica para o visitante; publicar é esse arquivo no link.</p>";
           $("publishStatus").textContent="✓ Pronto. Agora manda o arquivo na conversa.";
           publishActions([{label:"Fechar",cls:"btn-gold",onClick:closePublishFlow}]);
