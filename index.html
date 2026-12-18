@@ -699,6 +699,7 @@ function defaultState(){
     contents:[], accounts:[], enrollments:[], messages:[], events:[],
     invites:[], classes:[], goals:{monthly:0,annual:0},
     trial:{amount:7,unit:"dias",warnHours:24},
+    enrollButtonText:"Matricular — ir direto ao checkout",
     adminCreated:false
   };
 }
@@ -740,6 +741,9 @@ function save(showToast){
   if(showToast) toast("✓ Salvo neste aparelho às " + hh + ":" + mm);
 }
 loadState();
+if(typeof state.enrollButtonText!=="string" || !state.enrollButtonText.trim()) state.enrollButtonText="Matricular — ir direto ao checkout";
+function enrollButtonLabel(){ return (state.enrollButtonText||"").trim() || "Matricular — ir direto ao checkout"; }
+function applyEnrollButtonText(){ var b=$("enrollSubmit"); if(b) b.textContent=enrollButtonLabel(); }
 var currentUser = null; /* {id,name,email,role} — sessão só nesta aba */
 
 /* ---------- Senha: só hash local ---------- */
@@ -941,7 +945,7 @@ function renderPlans(){
     b.addEventListener("click",function(){ openEnroll(b.getAttribute("data-enroll")); });
   });
 }
-function renderPublic(){ renderMenu(); renderTexts(); renderContents(); renderPlans(); }
+function renderPublic(){ renderMenu(); renderTexts(); renderContents(); renderPlans(); applyEnrollButtonText(); }
 function bindGoto(root){
   (root||document).querySelectorAll("[data-goto]").forEach(function(el){
     if(el._gotoBound) return; el._gotoBound=true;
@@ -1153,6 +1157,7 @@ function openEnroll(planId){
     var link=(plan.payLinks&&plan.payLinks[m])||plan.checkout||"";
     return '<label><input type="radio" name="payMethod" value="'+esc(m)+'"'+(i===0?" checked":"")+(link?"":" disabled")+"> "+esc(m)+(link?"":" (sem link ainda)")+"</label>";
   }).join("");
+  applyEnrollButtonText();
   var acc=myAccount();
   if(acc){ $("enrollName").value=acc.name||""; $("enrollEmail").value=acc.email||""; $("enrollPhone").value=acc.phone||""; }
   openOverlay("enrollOverlay");
@@ -1859,6 +1864,9 @@ function renderPlansEditor(c){
       return '<option value="'+esc(pl)+'"'+(p.platform===pl?" selected":"")+">"+esc(pl)+"</option>";
     }).join("");
     return '<div class="editor-card"><h3>'+esc(p.name)+" — "+money(p.price)+"</h3>"
+      +'<div class="field"><label>Texto novo do plano (aparece no cartão do cliente)</label>'
+      +'<textarea rows="4" data-bind="p:'+i+':benefits" placeholder="Escreva um texto por linha">'+esc((p.benefits||[]).join("\n"))+"</textarea>"
+      +'<div class="hint">Um texto por linha. Salva sozinho e aparece no cartão do visitante.</div></div>'
       +'<div class="row">'
       +field("Nome do plano",p.name,'data-bind="p:'+i+':name"')
       +field("Período (texto)",p.period,'data-bind="p:'+i+':period"')
@@ -1869,8 +1877,6 @@ function renderPlansEditor(c){
       +field("Texto do botão",p.buttonText,'data-bind="p:'+i+':buttonText"')
       +field("Dias de acesso (0 = vitalício)",p.days,'type="number" min="0" data-bind="p:'+i+':days"')
       +"</div>"
-      +'<div class="field"><label>Texto novo do plano / benefícios (um por linha, aparece no cartão do cliente)</label>'
-      +'<textarea rows="4" data-bind="p:'+i+':benefits">'+esc((p.benefits||[]).join("\n"))+"</textarea></div>"
       +'<div class="row"><div class="field"><label>Plataforma de pagamento</label>'
       +'<select data-bind="p:'+i+':platform">'+platOpts+"</select>"
       +'<div class="hint">Hotmart, Kiwify, Cakto, Lastlink e Mercado Pago funcionam pelo link de checkout. Confirmação automática precisa de configuração na plataforma.</div></div>'
@@ -1885,11 +1891,15 @@ function renderPlansEditor(c){
       +"</div>";
   }).join("");
   c.innerHTML=
-    '<div class="notice warn"><b>Atenção ao preço:</b> o link atual do Mercado Pago (<b>mpago.la/2eRqZyx</b>) cobra <b>R$ 150,00</b> em qualquer plano. Por isso todos os planos começam em <b>R$ 150,00</b>, o valor que o checkout cobra. Quando você tiver um link certo para cada plano, troque o <b>valor novo</b> e os <b>links de cada pagamento</b> aqui — nunca mostre um preço diferente do que o checkout cobra.</div>'
+    '<div class="editor-card"><h3>🛒 Botão Matricular — editor de texto</h3>'
+    +field("Texto novo do botão (alterar aqui)",enrollButtonLabel(),'data-bind="enrollButtonText"')
+    +'<div class="hint">Salva sozinho com ✓ Salvo! no topo e troca ao vivo no botão da janela Matricular-se de qualquer plano.</div></div>'
+    +'<div class="notice warn"><b>Atenção ao preço:</b> o link atual do Mercado Pago (<b>mpago.la/2eRqZyx</b>) cobra <b>R$ 150,00</b> em qualquer plano. Por isso todos os planos começam em <b>R$ 150,00</b>, o valor que o checkout cobra. Quando você tiver um link certo para cada plano, troque o <b>valor novo</b> e os <b>links de cada pagamento</b> aqui — nunca mostre um preço diferente do que o checkout cobra.</div>'
     +'<div class="editor-card"><h3>💳 Planos e preços — editor de texto de cada plano</h3>'
     +'<button type="button" class="btn btn-wine" id="btnAddPlan">+ Adicionar plano</button></div>'
     +cards;
   bindInputs(c,function(key,inp){
+    if(key==="enrollButtonText"){ state.enrollButtonText=inp.value; applyEnrollButtonText(); return; }
     var parts=key.split(":");
     if(parts[0]!=="p") return;
     var plan=state.plans[Number(parts[1])]; if(!plan) return;
