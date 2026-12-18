@@ -214,6 +214,7 @@ footer a{color:#ffd7e2}
 /* ===== Painel (admin/professor/aluno) ===== */
 .panel{position:fixed;inset:0;z-index:120;background:var(--bg);display:none;flex-direction:column}
 .panel.open{display:flex}
+.publish-progress{height:16px;background:#e8eefb;border-radius:999px;overflow:hidden;margin:12px 0}.publish-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f5b301,#e91e63);transition:width .25s}.publish-size{font-size:1.05rem}.publish-list{max-height:180px;overflow:auto;background:#fff7e6;border:1px solid #f0d48a;border-radius:12px;padding:10px 14px;margin:10px 0}
 .panel-top{background:linear-gradient(90deg,var(--navy2),var(--navy) 55%,var(--wine));color:#fff;padding:12px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 22px rgba(7,28,63,.35)}
 .panel-top h2{color:#fff;margin:0;font-size:1.25rem}
 .saved-ind{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:7px 16px;font-weight:800}
@@ -619,6 +620,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
     <h2 id="panelTitle">Painel</h2>
     <span class="saved-ind" id="savedInd">✓ Salvo!</span>
     <button type="button" class="btn btn-gold btn-small" id="btnSaveTop">Salvar</button>
+    <button type="button" class="btn btn-gold btn-small" id="btnPublishTop" style="display:none">🚀 Publicar atualização p/ visitante</button>
     <button type="button" class="btn btn-ghost btn-small" id="btnDownloadHtmlTop">⬇ Baixar HTML do meu site</button>
     <span style="flex:1"></span>
     <button type="button" class="btn btn-ghost btn-small" id="btnPanelClose">Ver site</button>
@@ -628,6 +630,17 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
     <div class="tabs" id="panelTabs"></div>
     <div id="panelContent"></div>
   </div></div>
+</div>
+
+<div class="overlay" id="publishOverlay" role="dialog" aria-modal="true" aria-labelledby="publishTitle">
+  <div class="modal">
+    <button type="button" class="close-x" id="publishClose" aria-label="Fechar">✕</button>
+    <h2 id="publishTitle">🚀 Publicar atualização p/ visitante</h2>
+    <div id="publishBody"><p>Preparando…</p></div>
+    <div class="publish-progress" aria-hidden="true"><i id="publishBar"></i></div>
+    <p id="publishStatus" role="status" aria-live="polite"></p>
+    <div class="row" id="publishActions"></div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -691,14 +704,33 @@ function defaultState(){
 }
 var state;
 function loadState(){
-  try{
-    var raw = localStorage.getItem(LS_KEY);
-    if(raw){ state = Object.assign(defaultState(), JSON.parse(raw)); return; }
-  }catch(e){}
-  if(window.__EMBEDDED_STATE__){
-    try{ state = Object.assign(defaultState(), JSON.parse(JSON.stringify(window.__EMBEDDED_STATE__))); return; }catch(e){}
+  var local=null, embedded=null;
+  try{ var raw=localStorage.getItem(LS_KEY); if(raw) local=JSON.parse(raw); }catch(e){}
+  try{ if(window.__EMBEDDED_STATE__) embedded=JSON.parse(JSON.stringify(window.__EMBEDDED_STATE__)); }catch(e){}
+  if(embedded){
+    var publishedAt=Number(embedded.__publishedAt)||1;
+    /* Publicação nova vence textos/menu/planos/conteúdo, mas contas e dados
+       privados já salvos neste aparelho são preservados. Aplica uma vez por
+       publicação, para edições locais posteriores não serem revertidas. */
+    if(!local || publishedAt>(Number(local.__appliedPublishedAt)||0)){
+      state=Object.assign(defaultState(),embedded);
+      if(local){
+        ["accounts","enrollments","messages","invites","classes","goals"].forEach(function(k){
+          if(local[k]!=null) state[k]=local[k];
+        });
+        state.adminCreated=!!local.adminCreated || (state.accounts||[]).some(function(a){return a.role==="admin";});
+      }
+      state.__appliedPublishedAt=publishedAt;
+      return;
+    }
   }
-  state = defaultState();
+  if(local){ state=Object.assign(defaultState(),local); return; }
+  if(embedded){ state=Object.assign(defaultState(),embedded); return; }
+  state=defaultState();
+}
+function embeddedMediaFor(c){
+  if(!c||!window.__EMBEDDED_MEDIA__) return null;
+  return window.__EMBEDDED_MEDIA__[c.id]||null;
 }
 function save(showToast){
   try{ localStorage.setItem(LS_KEY, JSON.stringify(state)); }catch(e){}
@@ -878,8 +910,12 @@ function renderContents(){
       +"</div></article>";
   }).join("")+"</div>";
   area.querySelectorAll("[data-cover]").forEach(function(el){
-    idbGet(el.getAttribute("data-cover")+"-cover").then(function(blob){
-      if(blob){ var img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; img.src=URL.createObjectURL(blob); el.appendChild(img); }
+    var cid=el.getAttribute("data-cover");
+    var emb=window.__EMBEDDED_MEDIA__&&window.__EMBEDDED_MEDIA__[cid];
+    var img=null;
+    if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; img.src=emb.cover; el.appendChild(img); }
+    idbGet(cid+"-cover").then(function(blob){
+      if(blob){ if(!img){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; el.appendChild(img); } img.src=URL.createObjectURL(blob); }
     });
   });
   area.querySelectorAll("[data-watch]").forEach(function(b){
@@ -1213,7 +1249,7 @@ function canDownloadCurrent(c){
   if(!c||!currentUser) return false;
   if(["aluno","professor","admin"].indexOf(currentUser.role)<0) return false;
   if(c.locked && !hasAccess()) return false;
-  return !!(c.hasVideo || isMp4Link(c.videoLink));
+  var emb=embeddedMediaFor(c); return !!(c.hasVideo || (emb&&emb.video) || isMp4Link(c.videoLink));
 }
 function youtubeEmbed(url){
   var m=String(url).match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/);
@@ -1260,11 +1296,16 @@ function loadPlayerItem(){
   stage.appendChild(v); playerVideo=v;
   if(isMp4Link(c.videoLink)){
     v.src=c.videoLink;
-  }else if(c.hasVideo){
-    idbGet(c.id+"-video").then(function(blob){
-      if(blob && playerVideo===v){ playerBlobUrl=URL.createObjectURL(blob); v.src=playerBlobUrl; }
-      else if(playerVideo===v){ $("playerDesc").textContent="Vídeo não encontrado neste aparelho. Peça ao administrador para adicionar o MP4 de novo."; }
-    });
+  }else if(c.hasVideo || (embeddedMediaFor(c)&&embeddedMediaFor(c).video)){
+    var embVideo=embeddedMediaFor(c)&&embeddedMediaFor(c).video;
+    if(c.hasVideo){
+      idbGet(c.id+"-video").then(function(blob){
+        if(playerVideo!==v) return;
+        if(blob){ playerBlobUrl=URL.createObjectURL(blob); v.src=playerBlobUrl; }
+        else if(embVideo){ v.src=embVideo; }
+        else{ $("playerDesc").textContent="Vídeo não encontrado neste aparelho. Peça ao administrador para adicionar o MP4 de novo."; }
+      });
+    }else{ v.src=embVideo; }
   }else{
     $("playerDesc").textContent=(c.description||"")+" (Sem vídeo ainda — só o texto/material.)";
   }
@@ -1365,13 +1406,18 @@ $("pcDownload").addEventListener("click",function(){
     a.href=href; a.download=name; a.rel="noopener";
     document.body.appendChild(a); a.click(); a.remove();
   }
+  var embDl=embeddedMediaFor(c);
   if(c.hasVideo){
     idbGet(c.id+"-video").then(function(blob){
-      if(!blob){ toast("Vídeo não encontrado neste aparelho."); return; }
-      var url=URL.createObjectURL(blob); trigger(url);
-      setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+      if(blob){
+        var url=URL.createObjectURL(blob); trigger(url);
+        setTimeout(function(){ URL.revokeObjectURL(url); },4000);
+      }else if(embDl&&embDl.video){ trigger(embDl.video); }
+      else{ toast("Vídeo não encontrado neste aparelho."); return; }
       toast("⬇ Baixando: "+name);
     });
+  }else if(embDl&&embDl.video){
+    trigger(embDl.video); toast("⬇ Baixando: "+name);
   }else if(isMp4Link(c.videoLink)){
     trigger(c.videoLink);
     toast("⬇ Download aberto: "+name);
@@ -1390,6 +1436,7 @@ function openPanel(){
   var titles={admin:"Painel do administrador",professor:"Área do professor",aluno:"Área do aluno"};
   $("panelTitle").textContent=(titles[currentUser.role]||"Painel")+" — "+state.siteName;
   panelTab = currentUser.role==="admin" ? "dashboard" : currentUser.role==="professor" ? "conteudo" : "minha-area";
+  $("btnPublishTop").style.display=(currentUser.role==="admin"||currentUser.role==="professor")?"":"none";
   renderPanelTabs();
   $("panel").classList.add("open");
   save();
@@ -1400,6 +1447,7 @@ $("btnPanelClose").addEventListener("click",function(){
 $("btnPanelLogout").addEventListener("click",logout);
 $("btnSaveTop").addEventListener("click",function(){ save(true); renderPublic(); });
 $("btnDownloadHtmlTop").addEventListener("click",function(){ downloadHtml(); });
+$("btnPublishTop").addEventListener("click",function(){ openPublishFlow(); });
 
 function tabsForRole(){
   if(currentUser.role==="admin") return [
@@ -1606,7 +1654,8 @@ function renderContentEditor(c){
       +"</div></div>";
   }).join("");
   c.innerHTML=
-    '<div class="notice info">Adicione vídeo MP4 do PC e capa miniatura. Os arquivos ficam salvos <b>neste aparelho</b> (IndexedDB). Não limpe os dados do navegador sem fazer backup.</div>'
+    '<div class="notice info">Adicione vídeo MP4 do PC e capa miniatura. Salvar aqui guarda <b>neste aparelho</b> — ainda <b>não</b> publica para o visitante. Para o visitante ver no link, toque em <b>🚀 Publicar atualização p/ visitante</b>.</div>'
+    +'<div class="editor-card"><h3>🚀 Publicar atualização p/ visitante</h3><p>Gera o arquivo <b>libras-ativa-publicar.html</b> com conteúdos, capas e MP4 embutidos. Depois é só mandar esse arquivo para o Muse na conversa para publicar no mesmo link.</p><button type="button" class="btn btn-gold btn-big" id="btnPublishEditor">🚀 Publicar atualização p/ visitante</button></div>'
     +'<div class="editor-card bulk-add" id="bulkAddCard"><h3>🎬 Adicionar vários de uma vez</h3>'
     +'<p style="color:var(--muted)">Escolha <b>vários MP4 do PC</b> de uma vez: cada vídeo vira uma aula separada, com o título pelo nome do arquivo. Se quiser capas, escolha as capas primeiro — elas casam com os vídeos <b>pela ordem</b> (1ª capa no 1º vídeo, 2ª capa no 2º...). Também pode arrastar vários MP4 para cá.</p>'
     +(lastBulkResult?'<div class="notice '+(lastBulkResult.indexOf("⚠️")>=0?"warn":"ok")+'">'+lastBulkResult+"</div>":"")
@@ -1643,6 +1692,7 @@ function renderContentEditor(c){
       hasVideo:false,videoName:"",hasCover:false,published:false,locked:true,createdAt:Date.now()});
     save(); renderPanelContent(); toast("Conteúdo criado. Escreva o título e adicione o MP4 e a capa.");
   });
+  $("btnPublishEditor").addEventListener("click",function(){ openPublishFlow(); });
   /* ----- Adicionar vários MP4 (e várias capas pela ordem) ----- */
   var pendingBulkCovers=[];
   function titleFromFileName(name){
@@ -1722,7 +1772,7 @@ function renderContentEditor(c){
   function attachVideo(i,file){
     var item=state.contents[i]; if(!item||!file) return;
     idbPut(item.id+"-video",file).then(function(){
-      item.hasVideo=true; item.videoName=file.name; save(); renderPanelContent();
+      item.hasVideo=true; item.embeddedVideo=false; item.videoName=file.name; save(); renderPanelContent();
       toast("✓ MP4 salvo neste aparelho: "+file.name);
     }).catch(function(){ toast("Não consegui salvar o MP4 neste aparelho."); });
   }
@@ -1743,15 +1793,18 @@ function renderContentEditor(c){
       var i=Number(inp.getAttribute("data-cover-file")), item=state.contents[i], file=inp.files[0];
       if(!item||!file) return;
       idbPut(item.id+"-cover",file).then(function(){
-        item.hasCover=true; save(); renderContents(); renderPanelContent();
+        item.hasCover=true; item.embeddedCover=false; save(); renderContents(); renderPanelContent();
         toast("✓ Capa salva neste aparelho.");
       }).catch(function(){ toast("Não consegui salvar a capa."); });
     });
   });
   c.querySelectorAll("[data-cover-preview]").forEach(function(el){
     var item=state.contents[Number(el.getAttribute("data-cover-preview"))];
-    if(item && item.hasCover) idbGet(item.id+"-cover").then(function(blob){
-      if(blob){ var img=document.createElement("img"); img.alt="Prévia da capa"; img.src=URL.createObjectURL(blob); el.appendChild(img); }
+    if(!item) return;
+    var emb=embeddedMediaFor(item), img=null;
+    if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Prévia da capa"; img.src=emb.cover; el.appendChild(img); }
+    if(item.hasCover) idbGet(item.id+"-cover").then(function(blob){
+      if(blob){ if(!img){ img=document.createElement("img"); img.alt="Prévia da capa"; el.appendChild(img); } img.src=URL.createObjectURL(blob); }
     });
   });
   c.querySelectorAll("[data-move]").forEach(function(b){
@@ -1767,7 +1820,7 @@ function renderContentEditor(c){
       var item=state.contents[Number(b.getAttribute("data-dup"))];
       var copy=JSON.parse(JSON.stringify(item));
       copy.id=uid(); copy.title=(copy.title||"Conteúdo")+" (cópia)"; copy.published=false;
-      copy.hasVideo=false; copy.videoName=""; copy.hasCover=false;
+      copy.hasVideo=false; copy.videoName=""; copy.hasCover=false; copy.embeddedVideo=false; copy.embeddedCover=false;
       state.contents.push(copy); save(); renderPanelContent();
       toast("Conteúdo duplicado como rascunho (adicione o MP4 e a capa de novo).");
     });
@@ -2203,6 +2256,10 @@ function downloadHtml(){
   var pc=clone.querySelector("#panelContent"); if(pc) pc.innerHTML="";
   var pt=clone.querySelector("#panelTabs"); if(pt) pt.innerHTML="";
   var toastEl=clone.querySelector("#toast"); if(toastEl){ toastEl.classList.remove("show"); toastEl.textContent=""; }
+  clone.querySelectorAll("script").forEach(function(sc){ var t=(sc.textContent||"").trim(); if(t.indexOf("window.__EMBEDDED_STATE__=")===0||t.indexOf("window.__EMBEDDED_MEDIA__=")===0) sc.remove(); });
+  var pb=clone.querySelector("#publishBody"); if(pb) pb.innerHTML="<p>Preparando…</p>";
+  var pa=clone.querySelector("#publishActions"); if(pa) pa.innerHTML="";
+  var ps=clone.querySelector("#publishStatus"); if(ps) ps.textContent="";
   var embedded=JSON.stringify(exportableState()).replace(/</g,"\\u003c");
   var script=document.createElement("script");
   script.textContent="window.__EMBEDDED_STATE__="+embedded+";";
@@ -2211,9 +2268,226 @@ function downloadHtml(){
   downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),"libras-ativa-site.html");
   toast("⬇ HTML baixado: libras-ativa-site.html — abre sozinho no PC e pode publicar como index.html.");
 }
+
+/* ---------- Publicar atualização para o visitante ---------- */
+var publishJob=null;
+function fmtBytes(n){
+  if(!isFinite(n)||n<0) n=0;
+  if(n<1024) return n+" B";
+  if(n<1024*1024) return (n/1024).toFixed(1).replace(".",",")+" KB";
+  return (n/(1024*1024)).toFixed(1).replace(".",",")+" MB";
+}
+function publicStateForPublish(media){
+  var copy=JSON.parse(JSON.stringify(state));
+  /* Arquivo público: nada de contas, senhas/hash, matrículas, mensagens,
+     convites, turmas ou metas privadas. Só site, planos e conteúdo. */
+  copy.accounts=[]; copy.enrollments=[]; copy.messages=[]; copy.invites=[];
+  copy.classes=[]; copy.goals={monthly:0,annual:0}; copy.adminCreated=false;
+  delete copy.__appliedPublishedAt;
+  copy.__publishedAt=Date.now();
+  copy.contents=(copy.contents||[]).map(function(item){
+    var m=media&&media[item.id];
+    return {id:item.id,title:item.title||"",description:item.description||"",message:item.message||"",
+      category:item.category||"",videoLink:item.videoLink||"",hasVideo:!!item.hasVideo,
+      videoName:item.videoName||"",hasCover:!!item.hasCover,published:!!item.published,
+      locked:!!item.locked,createdAt:item.createdAt||0,
+      embeddedVideo:!!(m&&m.video),embeddedCover:!!(m&&m.cover)};
+  });
+  return copy;
+}
+function buildPublishedHtml(publicState,media){
+  var clone=document.documentElement.cloneNode(true);
+  var panel=clone.querySelector("#panel"); if(panel) panel.classList.remove("open");
+  clone.querySelectorAll(".overlay.open").forEach(function(o){ o.classList.remove("open"); });
+  var pc=clone.querySelector("#panelContent"); if(pc) pc.innerHTML="";
+  var pt=clone.querySelector("#panelTabs"); if(pt) pt.innerHTML="";
+  var toastEl=clone.querySelector("#toast"); if(toastEl){ toastEl.classList.remove("show"); toastEl.textContent=""; }
+  clone.querySelectorAll("script").forEach(function(sc){ var t=(sc.textContent||"").trim(); if(t.indexOf("window.__EMBEDDED_STATE__=")===0||t.indexOf("window.__EMBEDDED_MEDIA__=")===0) sc.remove(); });
+  var pb=clone.querySelector("#publishBody"); if(pb) pb.innerHTML="<p>Preparando…</p>";
+  var pa=clone.querySelector("#publishActions"); if(pa) pa.innerHTML="";
+  var ps=clone.querySelector("#publishStatus"); if(ps) ps.textContent="";
+  var bar=clone.querySelector("#publishBar"); if(bar) bar.style.width="0";
+  var script=document.createElement("script");
+  script.setAttribute("data-libras-embedded","1");
+  script.textContent="window.__EMBEDDED_STATE__="+JSON.stringify(publicState).replace(/</g,"\\u003c")
+    +";window.__EMBEDDED_MEDIA__="+JSON.stringify(media||{}).replace(/</g,"\\u003c")+";";
+  clone.querySelector("body").insertBefore(script,clone.querySelector("body").firstChild);
+  return "<!doctype html>\n"+clone.outerHTML;
+}
+function blobToDataUrl(blob,kind,job){
+  return new Promise(function(resolve,reject){
+    var reader=new FileReader();
+    if(job) job.reader=reader;
+    reader.onload=function(){
+      var url=String(reader.result||"");
+      if(kind==="video" && url.indexOf("data:video/")!==0) url=url.replace(/^data:[^;]*;/,"data:video/mp4;");
+      if(kind==="cover" && url.indexOf("data:image/")!==0) url=url.replace(/^data:[^;]*;/,"data:image/jpeg;");
+      resolve(url);
+    };
+    reader.onerror=function(){ reject(reader.error||new Error("leitura")); };
+    reader.onabort=function(){ reject(new Error("cancelado")); };
+    reader.readAsDataURL(blob);
+  });
+}
+function scanPublishMedia(job){
+  var items=[],missing=[],chain=Promise.resolve();
+  var totalContents=state.contents.length,done=0;
+  state.contents.forEach(function(item){
+    chain=chain.then(function(){
+      if(job.cancelled) throw new Error("cancelado");
+      var emb=embeddedMediaFor(item);
+      var tasks=[];
+      if(item.hasVideo||(emb&&emb.video)) tasks.push(["video",item.id+"-video",emb&&emb.video,item.videoName||"vídeo.mp4"]);
+      if(item.hasCover||(emb&&emb.cover)) tasks.push(["cover",item.id+"-cover",emb&&emb.cover,"capa"]);
+      var inner=Promise.resolve();
+      tasks.forEach(function(t){
+        inner=inner.then(function(){
+          return idbGet(t[1]).then(function(blob){
+            if(blob) items.push({content:item,kind:t[0],blob:blob,dataUrl:null,size:blob.size,name:t[3]});
+            else if(t[2]) items.push({content:item,kind:t[0],blob:null,dataUrl:t[2],size:Math.round(t[2].length*3/4),name:t[3]});
+            else missing.push((item.title||"Conteúdo sem título")+" — "+(t[0]==="video"?"MP4":"capa")+" não encontrado neste aparelho");
+          });
+        });
+      });
+      return inner.then(function(){
+        done++;
+        $("publishStatus").textContent="Conferindo conteúdos… "+done+" de "+totalContents;
+        $("publishBar").style.width=(totalContents?Math.round(done/totalContents*30):30)+"%";
+      });
+    });
+  });
+  return chain.then(function(){
+    var mediaBytes=items.reduce(function(sum,it){return sum+it.size;},0);
+    var encoded=items.reduce(function(sum,it){return sum+(it.dataUrl?it.dataUrl.length:Math.ceil(it.size*4/3)+64);},0);
+    var base=0;
+    try{ base=new Blob([document.documentElement.outerHTML]).size; }catch(e){ base=500000; }
+    return {items:items,missing:missing,mediaBytes:mediaBytes,estimated:base+encoded+20000};
+  });
+}
+function publishActions(buttons){
+  var box=$("publishActions"); box.innerHTML="";
+  buttons.forEach(function(b){
+    var btn=document.createElement("button");
+    btn.type="button"; btn.className="btn "+(b.cls||"btn-light"); btn.textContent=b.label;
+    btn.addEventListener("click",b.onClick); box.appendChild(btn);
+  });
+}
+function closePublishFlow(){
+  if(publishJob){ publishJob.cancelled=true; if(publishJob.reader){ try{publishJob.reader.abort();}catch(e){} } }
+  $("publishOverlay").classList.remove("open");
+}
+$("publishClose").addEventListener("click",closePublishFlow);
+function openPublishFlow(){
+  if(!currentUser||(currentUser.role!=="admin"&&currentUser.role!=="professor")){
+    toast("Publicar atualização é só para admin ou professor logado."); return;
+  }
+  save();
+  var job={cancelled:false,reader:null}; publishJob=job;
+  $("publishOverlay").classList.add("open");
+  $("publishBar").style.width="0";
+  $("publishBody").innerHTML="<p>Conferindo conteúdos, capas e MP4 deste aparelho…</p>"
+    +"<p>Salvar no admin sozinho ainda <b>não</b> publica para o visitante. Publicar é gerar este arquivo e colocar no link.</p>";
+  $("publishStatus").textContent="Conferindo…";
+  publishActions([{label:"Cancelar",cls:"btn-light",onClick:closePublishFlow}]);
+  scanPublishMedia(job).then(function(scan){
+    if(job.cancelled) return;
+    job.scan=scan;
+    var videos=scan.items.filter(function(it){return it.kind==="video";});
+    var covers=scan.items.filter(function(it){return it.kind==="cover";});
+    var large=scan.items.filter(function(it){return it.kind==="video"&&it.size>=20*1024*1024;})
+      .sort(function(a,b){return b.size-a.size;});
+    var tooBig=scan.estimated>=90*1024*1024;
+    var html="<p class='publish-size'>Arquivo estimado: <b>"+fmtBytes(scan.estimated)+"</b></p>"
+      +"<p>"+state.contents.length+" conteúdo(s) · "+videos.length+" MP4 embutido(s) · "+covers.length+" capa(s) embutida(s). "
+      +"Textos, menu, planos e checkout atuais vão junto. <b>Sem contas, sem senhas e sem matrículas</b> no arquivo público.</p>";
+    if(tooBig){
+      html+="<div class='notice warn'><b>⚠️ Arquivo muito grande para o GitHub</b> (perto ou acima de 90 MB). "
+        +"Ele pode não publicar no link. Vídeo grande precisa de link YouTube/Vimeo/MP4 online ou arquivo menor.</div>";
+    }
+    if(large.length){
+      html+="<p><b>Vídeos grandes:</b></p><div class='publish-list'>"
+        +large.map(function(it){return esc(it.content.title||it.name)+" — <b>"+fmtBytes(it.size)+"</b>";}).join("<br>")+"</div>";
+    }
+    if(scan.missing.length){
+      html+="<div class='notice warn'><b>Avisos:</b><br>"+scan.missing.map(esc).join("<br>")
+        +"<br>Esses itens vão sem o arquivo embutido.</div>";
+    }
+    html+="<p>Depois de baixar: <b>1.</b> Manda o arquivo <b>libras-ativa-publicar.html</b> para o Muse aqui na conversa. "
+      +"<b>2.</b> Eu publico no mesmo link. <b>3.</b> Visitante vê a atualização.</p>";
+    $("publishBody").innerHTML=html;
+    $("publishBar").style.width="30%";
+    $("publishStatus").textContent=tooBig?"Confira o tamanho antes de gerar.":"Pronto para gerar o arquivo.";
+    publishActions([
+      {label:"Cancelar",cls:"btn-light",onClick:closePublishFlow},
+      {label:tooBig?"Entendi o risco, gerar mesmo assim":"🚀 Gerar e baixar arquivo",cls:"btn-gold",
+       onClick:function(){ generatePublishFile(job); }}
+    ]);
+  }).catch(function(e){
+    if(job.cancelled||String(e&&e.message)==="cancelado") return;
+    $("publishBody").innerHTML="<div class='notice bad'>Não consegui conferir os arquivos neste aparelho. Tente de novo.</div>";
+    $("publishStatus").textContent="";
+    publishActions([{label:"Fechar",cls:"btn-light",onClick:closePublishFlow}]);
+  });
+}
+function generatePublishFile(job){
+  if(!job||!job.scan||job.cancelled) return;
+  var scan=job.scan,media={},idx=0;
+  publishActions([{label:"Cancelar geração",cls:"btn-light",onClick:function(){
+    job.cancelled=true; if(job.reader){ try{job.reader.abort();}catch(e){} }
+    $("publishStatus").textContent="Geração cancelada. Nenhum arquivo foi baixado.";
+    publishActions([{label:"Fechar",cls:"btn-light",onClick:closePublishFlow}]);
+  }}]);
+  function next(){
+    if(job.cancelled) return;
+    if(idx>=scan.items.length){
+      $("publishStatus").textContent="Montando o arquivo único…";
+      $("publishBar").style.width="95%";
+      setTimeout(function(){
+        if(job.cancelled) return;
+        try{
+          var html=buildPublishedHtml(publicStateForPublish(media),media);
+          downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),"libras-ativa-publicar.html");
+          $("publishBar").style.width="100%";
+          $("publishBody").innerHTML="<div class='notice ok'><b>✓ Arquivo baixado: libras-ativa-publicar.html</b> ("+fmtBytes(html.length)+")</div>"
+            +"<p><b>1.</b> Manda este arquivo <b>libras-ativa-publicar.html</b> para o Muse aqui na conversa.<br>"
+            +"<b>2.</b> Eu publico no mesmo link.<br><b>3.</b> Visitante vê a atualização.</p>"
+            +"<p>Salvar no admin sozinho ainda não publica para o visitante; publicar é esse arquivo no link.</p>";
+          $("publishStatus").textContent="✓ Pronto. Agora manda o arquivo na conversa.";
+          publishActions([{label:"Fechar",cls:"btn-gold",onClick:closePublishFlow}]);
+          toast("🚀 libras-ativa-publicar.html baixado. Manda ele aqui na conversa.");
+        }catch(e){
+          $("publishBody").innerHTML="<div class='notice bad'>Não consegui montar o arquivo. Se os vídeos forem muito grandes, use link YouTube/Vimeo/MP4 online ou arquivo menor.</div>";
+          $("publishStatus").textContent="";
+          publishActions([{label:"Fechar",cls:"btn-light",onClick:closePublishFlow}]);
+        }
+      },30);
+      return;
+    }
+    var it=scan.items[idx];
+    $("publishStatus").textContent="Embutindo "+(idx+1)+" de "+scan.items.length+": "+(it.content.title||it.name)+" ("+fmtBytes(it.size)+")";
+    $("publishBar").style.width=(30+Math.round(idx/Math.max(1,scan.items.length)*60))+"%";
+    var promise=it.dataUrl?Promise.resolve(it.dataUrl):blobToDataUrl(it.blob,it.kind,job);
+    promise.then(function(url){
+      if(job.cancelled) return;
+      if(!media[it.content.id]) media[it.content.id]={};
+      media[it.content.id][it.kind]=url;
+      idx++; setTimeout(next,0);
+    }).catch(function(e){
+      if(job.cancelled||String(e&&e.message)==="cancelado") return;
+      $("publishBody").innerHTML="<div class='notice bad'>Não consegui embutir: "+esc(it.content.title||it.name)+". Tente de novo ou use link de vídeo online.</div>";
+      $("publishStatus").textContent="";
+      publishActions([{label:"Fechar",cls:"btn-light",onClick:closePublishFlow}]);
+    });
+  }
+  next();
+}
+
 function renderBackup(c){
   c.innerHTML=
-    '<div class="editor-card"><h3>⬇ Baixar HTML do meu site</h3>'
+    '<div class="editor-card"><h3>🚀 Publicar atualização p/ visitante</h3>'
+    +'<p>Salvar no admin guarda neste aparelho, mas ainda <b>não</b> publica para o visitante. Toque no botão para gerar <b>libras-ativa-publicar.html</b> com textos, menu, planos, conteúdos publicados/rascunhos, capas e MP4 embutidos — sem contas, senhas ou matrículas. Depois manda o arquivo para o Muse na conversa para publicar no mesmo link.</p>'
+    +'<button type="button" class="btn btn-gold btn-big" id="btnPublishBackup">🚀 Publicar atualização p/ visitante</button></div>'
+    +'<div class="editor-card"><h3>⬇ Baixar HTML do meu site</h3>'
     +'<p>Arquivo único, completo, que funciona sozinho aberto no PC e publicado como <b>index.html</b> num site público. Suas edições de textos, menu e planos vão dentro do arquivo. Senhas nunca vão no arquivo. Vídeos MP4 e capas ficam neste aparelho — faça o backup de dados abaixo e guarde os arquivos originais.</p>'
     +'<button type="button" class="btn btn-gold" id="btnDownloadHtml">⬇ Baixar HTML do meu site</button></div>'
     +'<div class="editor-card"><h3>💾 Backup dos dados (JSON, sem senhas)</h3>'
@@ -2222,6 +2496,7 @@ function renderBackup(c){
     +'<div class="notice warn" style="margin-top:14px">⚠️ Não limpe os dados do navegador sem backup: contas, edições, matrículas, vídeos e capas deste site ficam só neste aparelho.</div></div>'
     +'<div class="editor-card"><h3>🔒 Segurança e limites honestos</h3>'
     +"<p>Este é um site público em arquivo único: <b>não</b> tem banco de dados permanente, servidor, confirmação automática de pagamento nem sincronização entre aparelhos. Senhas ficam só como código (hash) neste aparelho. Para contas de verdade em todos os aparelhos, é preciso um sistema com servidor.</p></div>";
+  $("btnPublishBackup").addEventListener("click",function(){ openPublishFlow(); });
   $("btnDownloadHtml").addEventListener("click",downloadHtml);
   $("btnExportJson").addEventListener("click",function(){
     downloadBlob(new Blob([JSON.stringify(exportableState(),null,2)],{type:"application/json"}),"libras-ativa-dados.json");
