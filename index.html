@@ -454,7 +454,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
     <div class="wrap">
       <div class="sec-head">
         <h2>Conteúdo / <span class="accent">Material</span></h2>
-        <p>Materiais do curso. Conteúdo bloqueado abre para aluno com teste grátis ativo ou plano pago confirmado.</p>
+        <p id="contentLockIntro">Materiais do curso. Conteúdo bloqueado abre para aluno com teste grátis ativo ou plano pago confirmado.</p>
       </div>
       <div id="contentArea"></div>
     </div>
@@ -467,9 +467,9 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
         <h2>Planos e <span class="accent">matrícula</span></h2>
         <p>Escolha um plano e pague do seu jeito: Pix, boleto, cartão de crédito, cartão de débito ou fatura. O pagamento é feito na página segura do Mercado Pago.</p>
       </div>
-      <div class="trial-banner">
+      <div class="trial-banner" id="trialBanner">
         <div style="flex:1;min-width:240px">
-          <h3>🎁 Teste grátis</h3>
+          <h3 id="trialTitle">🎁 Teste grátis</h3>
           <p id="trialText">Crie sua conta de aluno e teste o conteúdo liberado por 7 dias, sem pagar.</p>
         </div>
         <button type="button" class="btn btn-gold" id="btnTrialPlans">Começar teste grátis</button>
@@ -520,7 +520,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
     <div class="auth-tabs" role="tablist">
       <button type="button" data-auth-mode="login" class="active">Entrar</button>
       <button type="button" data-auth-mode="register">Criar conta</button>
-      <button type="button" data-auth-mode="trial">🎁 Teste grátis</button>
+      <button type="button" data-auth-mode="trial" id="authTrialTab">🎁 Teste grátis</button>
     </div>
     <div id="authMsg"></div>
     <form id="authForm">
@@ -770,7 +770,7 @@ function defaultState(){
     ],
     contents:[], accounts:[], enrollments:[], messages:[], events:[], assessments:[], assessmentSubmissions:[], chatThreads:[], currentChatThreadId:"",
     invites:[], classes:[], goals:{monthly:0,annual:0},
-    trial:{amount:7,unit:"dias",warnHours:24},
+    trial:{amount:7,unit:"dias",warnHours:24,active:true,show:true,unlock:true,cardText:"",buttonText:"Começar teste grátis"},
     enrollButtonText:"Matricular — ir direto ao checkout",
     adminCreated:false
   };
@@ -816,6 +816,18 @@ loadState();
 ["contents","accounts","enrollments","messages","events","invites","classes","assessments","assessmentSubmissions","chatThreads"].forEach(function(k){ if(!Array.isArray(state[k])) state[k]=[]; });
 (state.plans||[]).forEach(function(p){ if(typeof p.active!=="boolean") p.active=true; if(typeof p.show!=="boolean") p.show=true; });
 if(typeof state.enrollButtonText!=="string" || !state.enrollButtonText.trim()) state.enrollButtonText="Matricular — ir direto ao checkout";
+if(!state.trial || typeof state.trial!=="object") state.trial={amount:7,unit:"dias",warnHours:24};
+if(typeof state.trial.active!=="boolean") state.trial.active=true;
+if(typeof state.trial.show!=="boolean") state.trial.show=true;
+if(typeof state.trial.unlock!=="boolean") state.trial.unlock=true;
+if(typeof state.trial.cardText!=="string") state.trial.cardText="";
+if(typeof state.trial.buttonText!=="string" || !state.trial.buttonText.trim()) state.trial.buttonText="Começar teste grátis";
+function trialActive(){ return !state.trial || state.trial.active!==false; }
+function trialVisible(){ return trialActive() && (!state.trial || state.trial.show!==false); }
+function trialUnlocks(){ return !state.trial || state.trial.unlock!==false; }
+function trialDurationText(){ var t=state.trial||{}; return (Number(t.amount)||7)+" "+(t.unit||"dias"); }
+function trialCardText(){ var t=state.trial||{}; return (t.cardText||"").trim() || ("Crie sua conta de aluno e teste o conteúdo liberado por "+trialDurationText()+", sem pagar."); }
+function lockedAccessText(){ return trialUnlocks() ? "destrava com teste grátis ativo ou plano pago confirmado pelo admin" : "só destrava com plano pago confirmado pelo admin"; }
 function enrollButtonLabel(){ return (state.enrollButtonText||"").trim() || "Matricular — ir direto ao checkout"; }
 function applyEnrollButtonText(){ var b=$("enrollSubmit"); if(b) b.textContent=enrollButtonLabel(); }
 var currentUser = null; /* {id,name,email,role} — sessão só nesta aba */
@@ -885,7 +897,7 @@ function accessInfo(acc){
   }
   if(acc.trialUntil && acc.trialUntil>now){
     var l2=acc.trialUntil-now;
-    return {ok:true,status:l2<=(state.trial.warnHours||24)*3600e3?"Vai acabar":"Em teste",until:acc.trialUntil,trial:true};
+    return {ok:trialUnlocks(),status:l2<=(state.trial.warnHours||24)*3600e3?"Vai acabar":"Em teste",until:acc.trialUntil,trial:true};
   }
   if(acc.trialUntil || acc.paidUntil) return {ok:false,status:"Acabou",until:acc.paidUntil||acc.trialUntil};
   return {ok:false,status:"Sem acesso"};
@@ -960,7 +972,12 @@ function renderTexts(){
   $("instaText").textContent=state.instagram;
   $("instaLink").href=state.instagramLink||"https://www.instagram.com/librasativa";
   var t=state.trial;
-  $("trialText").textContent="Crie sua conta de aluno e teste o conteúdo liberado por "+t.amount+" "+t.unit+", sem pagar.";
+  $("trialText").textContent=trialCardText();
+  $("btnTrialPlans").textContent=(t.buttonText||"").trim()||"Começar teste grátis";
+  $("trialBanner").style.display=trialVisible()?"":"none";
+  $("btnTrialHero").style.display=trialVisible()?"":"none";
+  var trialTab=$("authTrialTab"); if(trialTab) trialTab.style.display=trialVisible()?"":"none";
+  var cli=$("contentLockIntro"); if(cli) cli.textContent="Materiais do curso. Conteúdo bloqueado "+lockedAccessText()+".";
 }
 function renderContents(){
   var area=$("contentArea");
@@ -980,7 +997,7 @@ function renderContents(){
       +"<h3>"+esc(c.title)+"</h3><p>"+esc(c.description||"")+"</p>"
       +(done?'<div class="open-note">✓ Concluído</div>':"")
       +(locked
-        ? '<div class="lock-note">🔒 Conteúdo bloqueado para você — destrava com teste grátis ativo ou plano pago confirmado pelo admin.</div>'
+        ? '<div class="lock-note">🔒 Conteúdo bloqueado para você — '+lockedAccessText()+'.</div>'
           +'<div class="row"><button type="button" class="btn btn-wine btn-small" data-goto="planos">Assinar para desbloquear</button>'
           +'<button type="button" class="btn btn-light btn-small" data-open-auth>Entrar</button></div>'
         : '<div class="open-note">'+(c.locked?'🔓 Destravado para você — seu teste/plano está ativo':'🔓 Aberto para visitante')+'</div>'
@@ -1074,6 +1091,7 @@ function openAuth(mode){
   openOverlay("authOverlay");
 }
 function setAuthMode(mode){
+  if(mode==="trial" && !trialActive()) mode="register";
   authMode=mode;
   document.querySelectorAll("[data-auth-mode]").forEach(function(b){
     b.classList.toggle("active", b.getAttribute("data-auth-mode")===mode);
@@ -1085,7 +1103,7 @@ function setAuthMode(mode){
   $("authPass").setAttribute("autocomplete", mode==="login" ? "current-password" : "new-password");
   if(mode==="trial"){
     var t=state.trial;
-    msgBox("authMsg","Teste grátis de <b>"+t.amount+" "+t.unit+"</b> com o conteúdo liberado. Ao acabar, o conteúdo bloqueia e você pode assinar um plano.","ok");
+    msgBox("authMsg","Teste grátis de <b>"+trialDurationText()+"</b>"+(trialUnlocks()?" com o conteúdo bloqueado destravado durante o teste.":" — o conteúdo bloqueado continua fechado no teste e só destrava com plano pago confirmado.")+" Ao acabar, você pode assinar um plano.","ok");
   } else msgBox("authMsg","");
 }
 document.querySelectorAll("[data-auth-mode]").forEach(function(b){
@@ -1109,6 +1127,7 @@ $("authForm").addEventListener("submit",function(e){
   e.preventDefault();
   var name=$("authName").value.trim(), email=$("authEmail").value.trim().toLowerCase(), pass=$("authPass").value;
   if(!email||!pass){ msgBox("authMsg","Preencha e-mail e senha.","warn"); return; }
+  if(authMode==="trial" && !trialActive()){ msgBox("authMsg","O teste grátis está desativado no momento. Crie sua conta ou assine um plano.","warn"); setAuthMode("register"); return; }
   hashPass(pass).then(function(hash){
     if(authMode==="login"){
       var acc=findAccount(email);
@@ -1142,7 +1161,7 @@ $("authForm").addEventListener("submit",function(e){
     loginAs(novo); closeOverlay("authOverlay");
     if(authMode==="trial"){
       var t=state.trial;
-      toast("🎁 Teste grátis ativo por "+t.amount+" "+t.unit+"! Conteúdo liberado.");
+      toast("🎁 Teste grátis ativo por "+trialDurationText()+"!"+(trialUnlocks()?" Conteúdo bloqueado destravado.":" Conteúdo bloqueado só destrava com plano pago."));
       gotoSection("conteudo");
     }else{
       toast("Conta criada neste aparelho. Bem-vindo(a)! 🤟");
@@ -1571,9 +1590,9 @@ function bindInputs(root,handler){
   });
 }
 function statusPill(status){
-  var cls = status==="Ativo"||status==="Pago"||status==="Plano ativo"||status==="Visível para visitante" ? "st-ok"
+  var cls = status==="Ativo"||status==="Pago"||status==="Plano ativo"||status==="Visível para visitante"||status==="Teste ativo"||status==="Teste destrava conteúdo" ? "st-ok"
     : status==="Vai acabar"||status==="Aguardando pagamento"||status==="Em teste" ? "st-warn"
-    : status==="Acabou"||status==="Bloqueado"||status==="Plano desativado" ? "st-bad" : "st-info";
+    : status==="Acabou"||status==="Bloqueado"||status==="Plano desativado"||status==="Teste desativado"||status==="Teste não destrava conteúdo" ? "st-bad" : "st-info";
   return '<span class="status-pill '+cls+'">'+esc(status)+"</span>";
 }
 
@@ -1738,7 +1757,7 @@ function renderContentEditor(c){
       +'<input type="file" accept="image/*" data-cover-file="'+i+'" style="display:none"></label>'
       +'<div data-cover-preview="'+i+'"></div></div>'
       +'<label class="check-line"><input type="checkbox" data-bind="c:'+i+':published" '+(item.published?"checked":"")+"> Publicar (aparece no site)</label>"
-      +'<label class="check-line"><input type="checkbox" data-bind="c:'+i+':locked" '+(item.locked?"checked":"")+"> Bloquear (só aluno com teste ativo ou plano pago assiste)</label>"
+      +'<label class="check-line"><input type="checkbox" data-bind="c:'+i+':locked" '+(item.locked?"checked":"")+"> Bloquear (conteúdo bloqueado: '+lockedAccessText()+')</label>"
       +'<div class="row">'
       +'<button type="button" class="btn btn-light btn-small" data-move="'+i+':-1">⬆ Subir</button>'
       +'<button type="button" class="btn btn-light btn-small" data-move="'+i+':1">⬇ Descer</button>'
@@ -1761,7 +1780,7 @@ function renderContentEditor(c){
     +'<input type="file" accept="image/*" multiple id="bulkCovers" style="display:none"></label>'
     +'<div class="hint" id="bulkCoversInfo">Nenhuma capa escolhida. Sem capa também funciona.</div></div>'
     +"</div>"
-    +'<label class="check-line"><input type="checkbox" id="bulkLocked" checked> Bloquear as aulas novas (só aluno com teste ativo ou plano pago assiste)</label>'
+    +'<label class="check-line"><input type="checkbox" id="bulkLocked" checked> Bloquear as aulas novas (conteúdo bloqueado: '+lockedAccessText()+')</label>'
     +'<label class="btn btn-wine btn-big" style="cursor:pointer;display:inline-block">🎬 Adicionar vários MP4 do PC'
     +'<input type="file" accept="video/mp4,video/*" multiple id="bulkVideos" style="display:none"></label>'
     +'<div class="hint" id="bulkStatus" style="margin-top:10px"></div>'
@@ -1970,8 +1989,22 @@ function renderPlansEditor(c){
       +'<button type="button" class="btn btn-danger btn-small" data-del-plan="'+i+'">Excluir plano</button></div>'
       +"</div>";
   }).join("");
+  var trialDays=state.trial.unit==="horas" ? Math.max(1,Math.ceil((Number(state.trial.amount)||24)/24)) : (Number(state.trial.amount)||7);
   c.innerHTML=
-    '<div class="editor-card"><h3>🛒 Botão Matricular — editor de texto</h3>'
+    '<div class="editor-card"><h3>🎁 Plano grátis — teste</h3>'
+    +'<div class="plan-state">'+statusPill(trialActive()?"Teste ativo":"Teste desativado")+' '+statusPill(trialVisible()?"Visível para visitante":"Oculto para visitante")+' '+statusPill(trialUnlocks()?"Teste destrava conteúdo":"Teste não destrava conteúdo")+'</div>'
+    +'<div class="row"><label class="check-line"><input type="checkbox" data-bind="trialActive" '+(trialActive()?"checked":"")+'> Ativar teste grátis</label>'
+    +'<label class="check-line"><input type="checkbox" data-bind="trialShow" '+(state.trial.show!==false?"checked":"")+'> Mostrar teste para visitante</label>'
+    +'<label class="check-line"><input type="checkbox" data-bind="trialUnlock" '+(trialUnlocks()?"checked":"")+'> Teste destrava conteúdo bloqueado</label></div>'
+    +'<p style="color:var(--muted)">Visitante só vê o cartão do teste se estiver <b>ativado e mostrado</b>. Desativado ou escondido, some do visitante e ninguém começa teste novo. Se “Teste destrava conteúdo bloqueado” estiver desligado, o aluno no teste continua vendo o conteúdo bloqueado; só destrava com plano pago confirmado.</p>'
+    +'<div class="row">'
+    +field("Duração do teste (dias)",trialDays,'type="number" min="1" data-bind="trialDays"')
+    +field("Texto do botão do teste",state.trial.buttonText,'data-bind="trialButtonText"')
+    +'</div>'
+    +'<div class="field"><label>Texto do cartão do teste (aparece para o visitante)</label>'
+    +'<textarea rows="3" data-bind="trialCardText" placeholder="'+esc(trialCardText())+'">'+esc(state.trial.cardText||"")+'</textarea>'
+    +'<div class="hint">Deixe vazio para usar o texto automático com a duração. Salva sozinho com ✓ Salvo! no topo e troca ao vivo.</div></div></div>'
+    +'<div class="editor-card"><h3>🛒 Botão Matricular — editor de texto</h3>'
     +field("Texto novo do botão (alterar aqui)",enrollButtonLabel(),'data-bind="enrollButtonText"')
     +'<div class="hint">Salva sozinho com ✓ Salvo! no topo e troca ao vivo no botão da janela Matricular-se de qualquer plano.</div></div>'
     +'<div class="notice warn"><b>Atenção ao preço:</b> o link atual do Mercado Pago (<b>mpago.la/2eRqZyx</b>) cobra <b>R$ 150,00</b> em qualquer plano. Por isso todos os planos começam em <b>R$ 150,00</b>, o valor que o checkout cobra. Quando você tiver um link certo para cada plano, troque o <b>valor novo</b> e os <b>links de cada pagamento</b> aqui — nunca mostre um preço diferente do que o checkout cobra.</div>'
@@ -1980,6 +2013,12 @@ function renderPlansEditor(c){
     +cards
     +'<div class="editor-card"><button type="button" class="btn btn-wine" id="btnAddPlanBottom">+ Adicionar plano</button></div>';
   bindInputs(c,function(key,inp){
+    if(key==="trialActive"){ state.trial.active=inp.checked; renderTexts(); renderContents(); return; }
+    if(key==="trialShow"){ state.trial.show=inp.checked; renderTexts(); return; }
+    if(key==="trialUnlock"){ state.trial.unlock=inp.checked; renderTexts(); renderContents(); return; }
+    if(key==="trialDays"){ state.trial.amount=Math.max(1,Number(inp.value)||7); state.trial.unit="dias"; renderTexts(); return; }
+    if(key==="trialButtonText"){ state.trial.buttonText=inp.value; renderTexts(); return; }
+    if(key==="trialCardText"){ state.trial.cardText=inp.value; renderTexts(); return; }
     if(key==="enrollButtonText"){ state.enrollButtonText=inp.value; applyEnrollButtonText(); return; }
     var parts=key.split(":");
     if(parts[0]!=="p") return;
@@ -1990,6 +2029,9 @@ function renderPlansEditor(c){
     else if(parts[2]==="show"||parts[2]==="active"){ plan[parts[2]]=inp.checked; }
     else plan[parts[2]]=inp.value;
     renderPlans();
+  });
+  c.querySelectorAll('[data-bind="trialActive"],[data-bind="trialShow"],[data-bind="trialUnlock"]').forEach(function(inp){
+    inp.addEventListener("change",function(){ renderPanelContent(); });
   });
   function addPlan(){ state.plans.push(planDefault("Plano novo","por mês",30,"")); save(); renderPlans(); renderPanelContent(); toast("Plano novo criado e ativo. Edite nome, valor e links."); }
   $("btnAddPlan").addEventListener("click",addPlan);
@@ -2233,7 +2275,13 @@ function renderTrialAdmin(c){
       +"</div></td></tr>";
   }).join("");
   c.innerHTML=
-    '<div class="editor-card"><h3>🎁 Teste grátis — configuração</h3>'
+    '<div class="editor-card"><h3>🎁 Plano grátis — teste</h3>'
+    +'<div class="plan-state">'+statusPill(trialActive()?"Teste ativo":"Teste desativado")+' '+statusPill(trialVisible()?"Visível para visitante":"Oculto para visitante")+' '+statusPill(trialUnlocks()?"Teste destrava conteúdo":"Teste não destrava conteúdo")+'</div>'
+    +'<div class="row"><label class="check-line"><input type="checkbox" data-bind="trialActive" '+(trialActive()?"checked":"")+'> Ativar teste grátis</label>'
+    +'<label class="check-line"><input type="checkbox" data-bind="trialShow" '+(state.trial.show!==false?"checked":"")+'> Mostrar teste para visitante</label>'
+    +'<label class="check-line"><input type="checkbox" data-bind="trialUnlock" '+(trialUnlocks()?"checked":"")+'> Teste destrava conteúdo bloqueado</label></div>'
+    +'<div class="row">'+field("Texto do botão do teste",state.trial.buttonText,'data-bind="trialButtonText"')+'</div>'
+    +'<div class="field"><label>Texto do cartão do teste (aparece para o visitante)</label><textarea rows="3" data-bind="trialCardText" placeholder="'+esc(trialCardText())+'">'+esc(state.trial.cardText||"")+'</textarea></div>'
     +'<div class="row">'
     +field("Duração do teste",state.trial.amount,'type="number" min="1" data-bind="trialAmount"')
     +'<div class="field"><label>Unidade</label><select data-bind="trialUnit">'
@@ -2249,7 +2297,12 @@ function renderTrialAdmin(c){
     if(key==="trialAmount") state.trial.amount=Math.max(1,Number(inp.value)||7);
     if(key==="trialUnit") state.trial.unit=inp.value;
     if(key==="trialWarn") state.trial.warnHours=Math.max(0,Number(inp.value)||0);
-    renderTexts();
+    if(key==="trialActive") state.trial.active=inp.checked;
+    if(key==="trialShow") state.trial.show=inp.checked;
+    if(key==="trialUnlock") state.trial.unlock=inp.checked;
+    if(key==="trialButtonText") state.trial.buttonText=inp.value;
+    if(key==="trialCardText") state.trial.cardText=inp.value;
+    renderTexts(); renderContents();
   });
   bindAccountActions(c);
 }
@@ -2642,7 +2695,7 @@ function renderStudentArea(c){
   var done=pub.filter(function(x){return (acc.progress||[]).indexOf(x.id)>=0;}).length;
   var pct=pub.length?Math.round(done/pub.length*100):0;
   var tempoAcesso=acc.lifetime?"Vitalício 🤟"
-    :info.until?(info.ok?"Faltam "+remainingText(info.until):"Venceu em "+fmtDate(info.until))
+    :info.until?(info.until>Date.now()?"Faltam "+remainingText(info.until):"Venceu em "+fmtDate(info.until))
     :"Sem acesso ainda";
   var statusHtml="";
   if(info.status==="Acabou"){
@@ -2655,8 +2708,10 @@ function renderStudentArea(c){
       +(acc.lifetime?" — vitalício 🤟":info.until?' — vence em '+fmtDate(info.until)+' (<span class="countdown" data-countdown="'+info.until+'"></span>)':"")
       +(info.status==="Vai acabar"?"<br>⚠️ Vai acabar em breve! Renove assinando um plano.":"")
       +"</div>";
+  }else if(info.trial && info.until && info.until>Date.now()){
+    statusHtml='<div class="notice warn">Você está em <b>teste grátis</b> até '+fmtDate(info.until)+', mas neste site o teste <b>não destrava</b> o conteúdo bloqueado. Assine um plano e o admin confirma o pagamento para destravar.</div>';
   }else{
-    statusHtml='<div class="notice warn">Você ainda não tem acesso liberado. Comece o <b>teste grátis</b> ou assine um plano.</div>';
+    statusHtml='<div class="notice warn">Você ainda não tem acesso liberado.'+(trialVisible()?' Comece o <b>teste grátis</b> ou':'')+' assine um plano.</div>';
   }
   c.innerHTML=
     "<h3 style='color:var(--navy)'>Olá, "+esc(acc.name)+"! 🤟</h3>"
@@ -2677,7 +2732,7 @@ function renderStudentArea(c){
         var isDone=(acc.progress||[]).indexOf(item.id)>=0;
         return '<div class="row" style="align-items:center;margin-bottom:12px"><div class="grow2"><b>'+esc(item.title)+"</b>"
           +(item.category?" · "+esc(item.category):"")+(isDone?" · ✓ concluído":"")+"<br>"
-          +(locked?"🔒 Bloqueado — destrava com teste ativo ou plano pago confirmado":item.locked?"🔓 Destravado para você":"🔓 Aberto para visitante")+"</div>"
+          +(locked?"🔒 Bloqueado — "+lockedAccessText():item.locked?"🔓 Destravado para você":"🔓 Aberto para visitante")+"</div>"
           +(locked?'<button type="button" class="btn btn-wine btn-small" data-goto-plans>Assinar para desbloquear</button>'
                   :'<span><button type="button" class="btn btn-wine btn-small" data-watch-student="'+item.id+'">▶ Assistir</button> '
                     +'<button type="button" class="btn btn-light btn-small" data-toggle-done="'+item.id+'">'
@@ -2760,7 +2815,7 @@ function renderAssessments(c){
       +'<div class="field"><label>Tipo</label><select data-bind="a:'+i+':kind"><option value="Prova"'+(a.kind!=="Atividade"?" selected":"")+'>Prova</option><option value="Atividade"'+(a.kind==="Atividade"?" selected":"")+'>Atividade</option></select></div></div>'
       +'<div class="field"><label>Descrição / instruções</label><textarea rows="3" data-bind="a:'+i+':description">'+esc(a.description||"")+'</textarea></div>'
       +'<div class="row"><label class="check-line"><input type="checkbox" data-bind="a:'+i+':published" '+(a.published?"checked":"")+'> Publicar para o aluno</label>'
-      +'<label class="check-line"><input type="checkbox" data-bind="a:'+i+':locked" '+(a.locked?"checked":"")+'> Bloquear: só aluno com teste ativo ou plano pago</label></div>'
+      +'<label class="check-line"><input type="checkbox" data-bind="a:'+i+':locked" '+(a.locked?"checked":"")+'> Bloquear: '+lockedAccessText()+'</label></div>'
       +qs
       +'<div class="row"><button type="button" class="btn btn-light" data-add-question="'+i+'">+ Adicionar pergunta</button>'
       +'<button type="button" class="btn btn-danger" data-del-assessment="'+i+'">Excluir prova/atividade</button></div>'
@@ -2824,7 +2879,7 @@ function renderStudentAssessments(c){
     +list.map(function(a){
       var locked=a.locked && !hasAccess();
       var sub=state.assessmentSubmissions.find(function(x){return x.assessmentId===a.id&&x.accountId===(acc&&acc.id);});
-      if(locked) return '<div class="editor-card"><h3>'+esc(a.kind||"Prova")+" — "+esc(a.title)+'</h3><div class="lock-note">🔒 Bloqueado — destrava com teste grátis ativo ou plano pago confirmado pelo admin.</div></div>';
+      if(locked) return '<div class="editor-card"><h3>'+esc(a.kind||"Prova")+" — "+esc(a.title)+'</h3><div class="lock-note">🔒 Bloqueado — "+lockedAccessText()+".</div></div>';
       var qs=(a.questions||[]).map(function(q,qi){
         var old=sub?(sub.answers||[])[qi]||"":"";
         if(q.type==="texto") return '<fieldset class="assessment-q"><legend>'+(qi+1)+". "+esc(q.text||"Pergunta")+" ("+(Number(q.points)||0)+' ponto(s))</legend>'
@@ -2845,7 +2900,7 @@ function renderStudentAssessments(c){
   c.querySelectorAll("[data-submit-assessment]").forEach(function(b){ b.addEventListener("click",function(){
     var a=state.assessments.find(function(x){return x.id===b.getAttribute("data-submit-assessment");});
     if(!a||!acc) return;
-    if(a.locked&&!hasAccess()){ toast("🔒 Bloqueado: precisa teste ativo ou plano pago."); return; }
+    if(a.locked&&!hasAccess()){ toast("🔒 Bloqueado: "+lockedAccessText()+"."); return; }
     var answers=(a.questions||[]).map(function(q,qi){
       if(q.type==="texto"){ var t=c.querySelector('[data-answer="'+a.id+':'+qi+'"]'); return t?t.value.trim():""; }
       var r=c.querySelector('input[name="ans-'+a.id+'-'+qi+'"]:checked'); return r?r.value:"";
