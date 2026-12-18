@@ -336,6 +336,46 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
   html{scroll-behavior:auto}
   .reveal{opacity:1;transform:none}
 }
+
+/* ===== Provas, atividades e chat ===== */
+.plan-state{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.plan-state .status-pill{font-size:.92rem}
+.assessment-q{border:2px solid #dbe7ff;border-radius:14px;padding:16px;margin:14px 0;background:#f8faff}
+.assessment-q legend{font-weight:800;color:var(--navy);padding:0 8px}
+.assessment-option{display:flex;gap:10px;align-items:flex-start;border:2px solid #c9d8f5;border-radius:12px;padding:11px 14px;margin:8px 0;cursor:pointer;background:#fff}
+.assessment-option input{width:22px;height:22px;accent-color:var(--ok);flex:0 0 auto}
+.submission-card{border:2px solid #dbe7ff;border-radius:14px;padding:16px;margin:14px 0;background:#fff}
+.chat-fab{position:fixed;right:18px;bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:110;width:64px;height:64px;border:0;border-radius:50%;background:#007a87;color:#fff;font-size:1.8rem;box-shadow:0 16px 38px rgba(0,0,0,.35);cursor:pointer}
+.chat-fab:hover{background:#00909d;transform:translateY(-2px)}
+.chat-window{position:fixed;right:18px;bottom:calc(94px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));z-index:115;width:min(390px,calc(100vw - 24px));height:min(620px,calc(100dvh - 120px));background:#f4f4f4;border-radius:18px;box-shadow:0 28px 70px rgba(0,0,0,.4);display:none;flex-direction:column;overflow:hidden;border:1px solid #cfd8e6}
+.chat-window.open{display:flex}
+.chat-head{background:#006d7a;color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px}
+.chat-head b{flex:1}.chat-head button{background:transparent;border:0;color:#fff;font-size:1.25rem;width:44px;height:44px;border-radius:50%;cursor:pointer}
+.chat-head button:hover{background:rgba(255,255,255,.18)}
+.chat-local-note{background:#fff4e0;color:#6b4e00;padding:9px 14px;font-size:.84rem;font-weight:650}
+.chat-identity{padding:12px 14px;background:#fff;border-bottom:1px solid #dde5f2}
+.chat-identity .row>*{min-width:130px}.chat-identity input{width:100%;border:2px solid #c9d8f5;border-radius:10px;padding:9px 11px}
+.chat-messages{flex:1;overflow-y:auto;padding:18px 14px;display:flex;flex-direction:column;gap:14px}
+.chat-row{display:flex;gap:8px;align-items:flex-end;max-width:92%}
+.chat-row.mine{align-self:flex-end;flex-direction:row-reverse}
+.chat-avatar{flex:0 0 auto;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--gold),var(--wine));color:#fff;font-weight:900;font-size:.82rem}
+.chat-bubble{padding:12px 15px;border-radius:8px;line-height:1.45;overflow-wrap:anywhere;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.chat-row.staff .chat-bubble{background:#079447;color:#fff}
+.chat-row.mine .chat-bubble{background:#e3e3e3;color:#222}
+.chat-meta{display:block;font-size:.74rem;opacity:.82;margin-top:5px}
+.chat-bubble img{max-width:100%;border-radius:10px;display:block;margin-top:8px}
+.chat-emoji{display:flex;gap:4px;padding:6px 10px;background:#fff;border-top:1px solid #dde5f2}
+.chat-emoji button{border:0;background:transparent;font-size:1.25rem;width:42px;height:42px;border-radius:50%;cursor:pointer}
+.chat-compose{display:flex;gap:6px;align-items:center;background:#fff;padding:8px 10px;border-top:1px solid #dde5f2}
+.chat-compose input[type=text]{flex:1;min-width:0;border:0;padding:12px 6px;font-size:1rem}
+.chat-compose input[type=text]:focus{outline:2px solid #007a87;border-radius:8px}
+.chat-icon-btn{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:50%;background:transparent;font-size:1.25rem;cursor:pointer;color:#444}
+.chat-send{background:#007a87;color:#fff!important}
+.chat-inbox-grid{display:grid;grid-template-columns:minmax(220px,.8fr) 1.4fr;gap:18px;align-items:start}
+.chat-thread-btn{display:block;width:100%;text-align:left;border:2px solid #c9d8f5;background:#fff;border-radius:14px;padding:13px 15px;margin-bottom:10px;cursor:pointer}
+.chat-thread-btn.active{border-color:var(--wine);background:#fdf0f4}
+.chat-panel-messages{max-height:460px;overflow-y:auto;background:#f4f4f4;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;margin-bottom:14px}
+@media(max-width:760px){.chat-inbox-grid{grid-template-columns:1fr}.chat-window{right:12px}.chat-fab{right:12px;width:58px;height:58px}}
+
 </style>
 </head>
 <body>
@@ -643,6 +683,38 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
   </div>
 </div>
 
+
+<button type="button" class="chat-fab" id="chatFab" aria-label="Abrir chat com a Libras Ativa" aria-expanded="false">💬</button>
+<section class="chat-window" id="chatWindow" role="dialog" aria-modal="false" aria-label="Chat com a Libras Ativa">
+  <div class="chat-head">
+    <button type="button" id="chatBack" aria-label="Fechar chat">‹</button>
+    <b>Chat Libras Ativa 🤟</b>
+    <button type="button" id="chatMenu" aria-label="Sobre este chat">☰</button>
+    <button type="button" id="chatClose" aria-label="Fechar chat">✕</button>
+  </div>
+  <div class="chat-local-note" id="chatLocalNote">Chat salvo <b>neste aparelho/navegador</b>. Sem servidor/nuvem, a mensagem não chega sozinha de outro celular/PC para o admin.</div>
+  <div class="chat-identity" id="chatIdentity">
+    <div class="row">
+      <div class="field" style="margin:0"><label for="chatName">Seu nome (opcional)</label><input id="chatName" type="text" autocomplete="name" placeholder="Visitante"></div>
+      <div class="field" style="margin:0"><label for="chatEmail">E-mail (opcional)</label><input id="chatEmail" type="email" autocomplete="email" placeholder="voce@email.com"></div>
+    </div>
+  </div>
+  <div class="chat-messages" id="chatMessages" aria-live="polite"></div>
+  <div class="chat-emoji" aria-label="Emojis">
+    <button type="button" data-chat-emoji="🤟" aria-label="Adicionar emoji Libras">🤟</button>
+    <button type="button" data-chat-emoji="😊" aria-label="Adicionar emoji sorriso">😊</button>
+    <button type="button" data-chat-emoji="👍" aria-label="Adicionar emoji positivo">👍</button>
+    <button type="button" data-chat-emoji="❤️" aria-label="Adicionar emoji coração">❤️</button>
+    <span id="chatAttachName" style="align-self:center;color:var(--muted);font-size:.86rem"></span>
+  </div>
+  <form class="chat-compose" id="chatForm">
+    <label class="chat-icon-btn" for="chatAttach" aria-label="Anexar imagem ou arquivo pequeno" title="Anexar imagem ou arquivo pequeno">📎</label>
+    <input id="chatAttach" type="file" accept="image/*,.pdf,.txt,.doc,.docx" style="display:none">
+    <input id="chatInput" type="text" placeholder="Digite aqui e pressione Enter." autocomplete="off" aria-label="Digite sua mensagem">
+    <button type="submit" class="chat-icon-btn chat-send" aria-label="Enviar mensagem">➤</button>
+  </form>
+</section>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
@@ -668,7 +740,7 @@ function planDefault(name,period,days,tag){
   var links={}; PAY_METHODS.forEach(function(m){ links[m]=MP_LINK; });
   return { id:uid(), name:name, period:period, days:days, price:150, tag:tag||"",
     benefits:["Aulas ao vivo e online pelo Zoom","1 hora por aula","Conteúdo / Material do curso","Comunicação, inclusão e respeito"],
-    platform:"Mercado Pago", checkout:MP_LINK, payLinks:links, show:true, buttonText:"Assinar agora" };
+    platform:"Mercado Pago", checkout:MP_LINK, payLinks:links, show:true, active:true, buttonText:"Assinar agora" };
 }
 function defaultState(){
   return {
@@ -696,7 +768,7 @@ function defaultState(){
       planDefault("Anual","por ano",365,""),
       planDefault("Vitalício","para sempre",0,"Acesso total")
     ],
-    contents:[], accounts:[], enrollments:[], messages:[], events:[],
+    contents:[], accounts:[], enrollments:[], messages:[], events:[], assessments:[], assessmentSubmissions:[], chatThreads:[], currentChatThreadId:"",
     invites:[], classes:[], goals:{monthly:0,annual:0},
     trial:{amount:7,unit:"dias",warnHours:24},
     enrollButtonText:"Matricular — ir direto ao checkout",
@@ -716,7 +788,7 @@ function loadState(){
     if(!local || publishedAt>(Number(local.__appliedPublishedAt)||0)){
       state=Object.assign(defaultState(),embedded);
       if(local){
-        ["accounts","enrollments","messages","invites","classes","goals"].forEach(function(k){
+        ["accounts","enrollments","messages","invites","classes","goals","assessmentSubmissions","chatThreads","currentChatThreadId"].forEach(function(k){
           if(local[k]!=null) state[k]=local[k];
         });
         state.adminCreated=!!local.adminCreated || (state.accounts||[]).some(function(a){return a.role==="admin";});
@@ -741,6 +813,8 @@ function save(showToast){
   if(showToast) toast("✓ Salvo neste aparelho às " + hh + ":" + mm);
 }
 loadState();
+["contents","accounts","enrollments","messages","events","invites","classes","assessments","assessmentSubmissions","chatThreads"].forEach(function(k){ if(!Array.isArray(state[k])) state[k]=[]; });
+(state.plans||[]).forEach(function(p){ if(typeof p.active!=="boolean") p.active=true; if(typeof p.show!=="boolean") p.show=true; });
 if(typeof state.enrollButtonText!=="string" || !state.enrollButtonText.trim()) state.enrollButtonText="Matricular — ir direto ao checkout";
 function enrollButtonLabel(){ return (state.enrollButtonText||"").trim() || "Matricular — ir direto ao checkout"; }
 function applyEnrollButtonText(){ var b=$("enrollSubmit"); if(b) b.textContent=enrollButtonLabel(); }
@@ -906,10 +980,10 @@ function renderContents(){
       +"<h3>"+esc(c.title)+"</h3><p>"+esc(c.description||"")+"</p>"
       +(done?'<div class="open-note">✓ Concluído</div>':"")
       +(locked
-        ? '<div class="lock-note">🔒 Conteúdo bloqueado — liberado após adquirir um plano ou no teste grátis.</div>'
+        ? '<div class="lock-note">🔒 Conteúdo bloqueado para você — destrava com teste grátis ativo ou plano pago confirmado pelo admin.</div>'
           +'<div class="row"><button type="button" class="btn btn-wine btn-small" data-goto="planos">Assinar para desbloquear</button>'
           +'<button type="button" class="btn btn-light btn-small" data-open-auth>Entrar</button></div>'
-        : '<div class="open-note">🔓 Conteúdo liberado para você</div>'
+        : '<div class="open-note">'+(c.locked?'🔓 Destravado para você — seu teste/plano está ativo':'🔓 Aberto para visitante')+'</div>'
           +'<button type="button" class="btn btn-wine" data-watch="'+c.id+'">▶ Assistir</button>')
       +"</div></article>";
   }).join("")+"</div>";
@@ -929,7 +1003,7 @@ function renderContents(){
 }
 function renderPlans(){
   var area=$("plansArea");
-  var plans=state.plans.filter(function(p){return p.show;});
+  var plans=state.plans.filter(function(p){return p.active!==false && p.show;});
   area.innerHTML=plans.map(function(p){
     return '<article class="card plan-card'+(p.tag?' hot':"")+'">'
       +(p.tag?'<span class="tag">'+esc(p.tag)+"</span>":"")
@@ -937,6 +1011,7 @@ function renderPlans(){
       +'<div><span class="price">'+money(p.price)+'</span> <span class="period">'+esc(p.period)+"</span></div>"
       +"<ul>"+(p.benefits||[]).map(function(b){return "<li>"+esc(b)+"</li>";}).join("")+"</ul>"
       +'<div class="spacer"></div>'
+      +'<p class="pay-note">🔓 Ao confirmar o pagamento, o admin ativa seu acesso e o conteúdo bloqueado destrava. Sem confirmação automática.</p>'
       +'<p class="pay-note">Checkout: Pix • Boleto • Cartão de crédito • Cartão de débito • Fatura ('+esc(p.platform)+")</p>"
       +'<button type="button" class="btn btn-wine" data-enroll="'+p.id+'">'+esc(p.buttonText||"Assinar agora")+"</button>"
       +"</article>";
@@ -1469,12 +1544,12 @@ function tabsForRole(){
   if(currentUser.role==="admin") return [
     ["dashboard","📊 Dashboard"],["textos","✏️ Textos e menu"],["conteudo","🎬 Conteúdo / Material"],
     ["planos","💳 Planos e checkout"],["alunos","🧑‍🎓 Alunos e matrículas"],["professores","👩‍🏫 Professores e turmas"],
-    ["teste","🎁 Teste grátis"],["mensagens","💬 Mensagens"],["calendario","📅 Calendário"],["backup","⬇ Backup e HTML"]
+    ["teste","🎁 Teste grátis"],["provas","📝 Provas e atividades"],["chat","💬 Chat"],["mensagens","💬 Mensagens e avisos"],["calendario","📅 Calendário"],["backup","⬇ Backup e HTML"]
   ];
   if(currentUser.role==="professor") return [
-    ["conteudo","🎬 Conteúdo / Material"],["turmas-prof","👥 Turmas e alunos"],["mensagens","💬 Mensagens e avisos"]
+    ["conteudo","🎬 Conteúdo / Material"],["provas","📝 Provas e atividades"],["chat","💬 Chat"],["turmas-prof","👥 Turmas e alunos"],["mensagens","💬 Mensagens e avisos"]
   ];
-  return [["minha-area","🤟 Minha área"],["mensagens","💬 Mensagens e avisos"]];
+  return [["minha-area","🤟 Minha área"],["provas","📝 Provas e atividades"],["mensagens","💬 Mensagens e avisos"]];
 }
 function renderPanelTabs(){
   var box=$("panelTabs"); box.innerHTML="";
@@ -1496,9 +1571,9 @@ function bindInputs(root,handler){
   });
 }
 function statusPill(status){
-  var cls = status==="Ativo"||status==="Pago" ? "st-ok"
+  var cls = status==="Ativo"||status==="Pago"||status==="Plano ativo"||status==="Visível para visitante" ? "st-ok"
     : status==="Vai acabar"||status==="Aguardando pagamento"||status==="Em teste" ? "st-warn"
-    : status==="Acabou"||status==="Bloqueado" ? "st-bad" : "st-info";
+    : status==="Acabou"||status==="Bloqueado"||status==="Plano desativado" ? "st-bad" : "st-info";
   return '<span class="status-pill '+cls+'">'+esc(status)+"</span>";
 }
 
@@ -1512,6 +1587,8 @@ function renderPanelContent(){
   if(panelTab==="alunos" && role==="admin") return renderStudents(c);
   if(panelTab==="professores" && role==="admin") return renderTeachers(c);
   if(panelTab==="teste" && role==="admin") return renderTrialAdmin(c);
+  if(panelTab==="provas") return renderAssessments(c);
+  if(panelTab==="chat" && (role==="admin"||role==="professor")) return renderChatInbox(c);
   if(panelTab==="mensagens") return renderMessages(c);
   if(panelTab==="calendario" && role==="admin") return renderCalendar(c);
   if(panelTab==="backup" && role==="admin") return renderBackup(c);
@@ -1864,6 +1941,10 @@ function renderPlansEditor(c){
       return '<option value="'+esc(pl)+'"'+(p.platform===pl?" selected":"")+">"+esc(pl)+"</option>";
     }).join("");
     return '<div class="editor-card"><h3>'+esc(p.name)+" — "+money(p.price)+"</h3>"
+      +'<div class="plan-state">'+statusPill(p.active!==false?"Plano ativo":"Plano desativado")+' '+statusPill(p.show?"Visível para visitante":"Oculto para visitante")+'</div>'
+      +'<div class="row"><label class="check-line"><input type="checkbox" data-bind="p:'+i+':active" '+(p.active!==false?"checked":"")+'> Ativar plano</label>'
+      +'<label class="check-line"><input type="checkbox" data-bind="p:'+i+':show" '+(p.show?"checked":"")+'> Mostrar para visitante</label></div>'
+      +'<p style="color:var(--muted)">Plano desativado ou oculto não aparece para o visitante. Pagamento confirmado pelo admin ativa o aluno e destrava o conteúdo bloqueado.</p>'
       +'<div class="field"><label>Texto novo do plano (aparece no cartão do cliente)</label>'
       +'<textarea rows="4" data-bind="p:'+i+':benefits" placeholder="Escreva um texto por linha">'+esc((p.benefits||[]).join("\n"))+"</textarea>"
       +'<div class="hint">Um texto por linha. Salva sozinho e aparece no cartão do visitante.</div></div>'
@@ -1885,7 +1966,6 @@ function renderPlansEditor(c){
       +"<h4 style='color:var(--navy)'>Link de cada pagamento</h4>"
       +'<p style="color:var(--muted)">Se um link ficar vazio, usa o checkout geral. Forma sem nenhum link não aparece para o cliente.</p>'
       +payFields
-      +'<label class="check-line"><input type="checkbox" data-bind="p:'+i+':show" '+(p.show?"checked":"")+"> Mostrar este plano</label>"
       +'<div class="row"><button type="button" class="btn btn-light btn-small" data-test-plan="'+i+'">Testar link de checkout</button>'
       +'<button type="button" class="btn btn-danger btn-small" data-del-plan="'+i+'">Excluir plano</button></div>'
       +"</div>";
@@ -1897,7 +1977,8 @@ function renderPlansEditor(c){
     +'<div class="notice warn"><b>Atenção ao preço:</b> o link atual do Mercado Pago (<b>mpago.la/2eRqZyx</b>) cobra <b>R$ 150,00</b> em qualquer plano. Por isso todos os planos começam em <b>R$ 150,00</b>, o valor que o checkout cobra. Quando você tiver um link certo para cada plano, troque o <b>valor novo</b> e os <b>links de cada pagamento</b> aqui — nunca mostre um preço diferente do que o checkout cobra.</div>'
     +'<div class="editor-card"><h3>💳 Planos e preços — editor de texto de cada plano</h3>'
     +'<button type="button" class="btn btn-wine" id="btnAddPlan">+ Adicionar plano</button></div>'
-    +cards;
+    +cards
+    +'<div class="editor-card"><button type="button" class="btn btn-wine" id="btnAddPlanBottom">+ Adicionar plano</button></div>';
   bindInputs(c,function(key,inp){
     if(key==="enrollButtonText"){ state.enrollButtonText=inp.value; applyEnrollButtonText(); return; }
     var parts=key.split(":");
@@ -1906,14 +1987,13 @@ function renderPlansEditor(c){
     if(parts[2]==="pay"){ plan.payLinks=plan.payLinks||{}; plan.payLinks[parts[3]]=inp.value.trim(); }
     else if(parts[2]==="benefits"){ plan.benefits=inp.value.split("\n").map(function(s){return s.trim();}).filter(Boolean); }
     else if(parts[2]==="price"||parts[2]==="days"){ plan[parts[2]]=Number(inp.value)||0; }
-    else if(parts[2]==="show"){ plan.show=inp.checked; }
+    else if(parts[2]==="show"||parts[2]==="active"){ plan[parts[2]]=inp.checked; }
     else plan[parts[2]]=inp.value;
     renderPlans();
   });
-  $("btnAddPlan").addEventListener("click",function(){
-    state.plans.push(planDefault("Plano novo","por mês",30,""));
-    save(); renderPlans(); renderPanelContent(); toast("Plano novo criado. Edite nome, valor e links.");
-  });
+  function addPlan(){ state.plans.push(planDefault("Plano novo","por mês",30,"")); save(); renderPlans(); renderPanelContent(); toast("Plano novo criado e ativo. Edite nome, valor e links."); }
+  $("btnAddPlan").addEventListener("click",addPlan);
+  $("btnAddPlanBottom").addEventListener("click",addPlan);
   c.querySelectorAll("[data-del-plan]").forEach(function(b){
     b.addEventListener("click",function(){
       state.plans.splice(Number(b.getAttribute("data-del-plan")),1);
@@ -2270,6 +2350,7 @@ function downloadBlob(blob,name){
 function exportableState(){
   var copy=JSON.parse(JSON.stringify(state));
   copy.accounts=(copy.accounts||[]).map(function(a){ var x=Object.assign({},a); delete x.passHash; return x; });
+  copy.assessmentSubmissions=[]; copy.chatThreads=[]; copy.currentChatThreadId="";
   copy.adminCreated=false;
   return copy;
 }
@@ -2280,6 +2361,9 @@ function downloadHtml(){
   var pc=clone.querySelector("#panelContent"); if(pc) pc.innerHTML="";
   var pt=clone.querySelector("#panelTabs"); if(pt) pt.innerHTML="";
   var toastEl=clone.querySelector("#toast"); if(toastEl){ toastEl.classList.remove("show"); toastEl.textContent=""; }
+  var cw=clone.querySelector("#chatWindow"); if(cw) cw.classList.remove("open");
+  var cm=clone.querySelector("#chatMessages"); if(cm) cm.innerHTML="";
+  ["chatName","chatEmail","chatInput"].forEach(function(id){ var el=clone.querySelector("#"+id); if(el) el.value=""; });
   clone.querySelectorAll("script").forEach(function(sc){ var t=(sc.textContent||"").trim(); if(t.indexOf("window.__EMBEDDED_STATE__=")===0||t.indexOf("window.__EMBEDDED_MEDIA__=")===0) sc.remove(); });
   var pb=clone.querySelector("#publishBody"); if(pb) pb.innerHTML="<p>Preparando…</p>";
   var pa=clone.querySelector("#publishActions"); if(pa) pa.innerHTML="";
@@ -2307,6 +2391,8 @@ function publicStateForPublish(media){
      convites, turmas ou metas privadas. Só site, planos e conteúdo. */
   copy.accounts=[]; copy.enrollments=[]; copy.messages=[]; copy.invites=[];
   copy.classes=[]; copy.goals={monthly:0,annual:0}; copy.adminCreated=false;
+  copy.assessmentSubmissions=[]; copy.chatThreads=[]; copy.currentChatThreadId="";
+  copy.assessments=(copy.assessments||[]).filter(function(a){return a.published;});
   delete copy.__appliedPublishedAt;
   copy.__publishedAt=Date.now();
   copy.contents=(copy.contents||[]).map(function(item){
@@ -2326,6 +2412,9 @@ function buildPublishedHtml(publicState,media){
   var pc=clone.querySelector("#panelContent"); if(pc) pc.innerHTML="";
   var pt=clone.querySelector("#panelTabs"); if(pt) pt.innerHTML="";
   var toastEl=clone.querySelector("#toast"); if(toastEl){ toastEl.classList.remove("show"); toastEl.textContent=""; }
+  var cw=clone.querySelector("#chatWindow"); if(cw) cw.classList.remove("open");
+  var cm=clone.querySelector("#chatMessages"); if(cm) cm.innerHTML="";
+  ["chatName","chatEmail","chatInput"].forEach(function(id){ var el=clone.querySelector("#"+id); if(el) el.value=""; });
   clone.querySelectorAll("script").forEach(function(sc){ var t=(sc.textContent||"").trim(); if(t.indexOf("window.__EMBEDDED_STATE__=")===0||t.indexOf("window.__EMBEDDED_MEDIA__=")===0) sc.remove(); });
   var pb=clone.querySelector("#publishBody"); if(pb) pb.innerHTML="<p>Preparando…</p>";
   var pa=clone.querySelector("#publishActions"); if(pa) pa.innerHTML="";
@@ -2588,7 +2677,7 @@ function renderStudentArea(c){
         var isDone=(acc.progress||[]).indexOf(item.id)>=0;
         return '<div class="row" style="align-items:center;margin-bottom:12px"><div class="grow2"><b>'+esc(item.title)+"</b>"
           +(item.category?" · "+esc(item.category):"")+(isDone?" · ✓ concluído":"")+"<br>"
-          +(locked?"🔒 Conteúdo bloqueado":"🔓 Liberado")+"</div>"
+          +(locked?"🔒 Bloqueado — destrava com teste ativo ou plano pago confirmado":item.locked?"🔓 Destravado para você":"🔓 Aberto para visitante")+"</div>"
           +(locked?'<button type="button" class="btn btn-wine btn-small" data-goto-plans>Assinar para desbloquear</button>'
                   :'<span><button type="button" class="btn btn-wine btn-small" data-watch-student="'+item.id+'">▶ Assistir</button> '
                     +'<button type="button" class="btn btn-light btn-small" data-toggle-done="'+item.id+'">'
@@ -2621,6 +2710,279 @@ function renderStudentArea(c){
     });
   });
 }
+
+
+/* ---------- Provas e atividades ---------- */
+function assessmentAccess(a){ return !a.locked || hasAccess(); }
+function assessmentTotal(a){ return (a.questions||[]).reduce(function(s,q){return s+(Number(q.points)||0);},0); }
+function gradeSubmission(a,answers){
+  var earned=0,total=assessmentTotal(a),hasWritten=false;
+  (a.questions||[]).forEach(function(q,i){
+    if(q.type==="texto"){ hasWritten=true; return; }
+    if(String(answers[i]||"").trim().toLowerCase()===String(q.correct||"").trim().toLowerCase() && String(q.correct||"").trim()) earned+=Number(q.points)||0;
+  });
+  return {earned:earned,total:total,hasWritten:hasWritten};
+}
+function submissionScoreText(a,sub){
+  if(!sub) return "";
+  if(sub.manualScore!==null && sub.manualScore!==undefined && sub.manualScore!=="") return "Nota: "+sub.manualScore+" / "+assessmentTotal(a);
+  var g=gradeSubmission(a,sub.answers||[]);
+  return "Nota automática: "+g.earned+" / "+g.total+(g.hasWritten?" · resposta escrita aguardando correção/comentário":"");
+}
+function renderAssessments(c){
+  if(currentUser.role==="aluno") return renderStudentAssessments(c);
+  var cards=state.assessments.map(function(a,i){
+    var qs=(a.questions||[]).map(function(q,qi){
+      return '<div class="assessment-q"><h4>Pergunta '+(qi+1)+'</h4>'
+        +'<div class="field"><label>Pergunta</label><textarea rows="2" data-bind="aq:'+i+':'+qi+':text">'+esc(q.text||"")+'</textarea></div>'
+        +'<div class="row"><div class="field"><label>Tipo</label><select data-bind="aq:'+i+':'+qi+':type">'
+        +'<option value="multipla"'+(q.type!=="texto"?" selected":"")+'>Múltipla escolha</option>'
+        +'<option value="texto"'+(q.type==="texto"?" selected":"")+'>Resposta escrita</option></select></div>'
+        +field("Pontos",q.points,'type="number" min="0" step="0.5" data-bind="aq:'+i+':'+qi+':points"')+'</div>'
+        +'<div class="field"><label>Opções (uma por linha, só múltipla escolha)</label><textarea rows="4" data-bind="aq:'+i+':'+qi+':options">'+esc((q.options||[]).join("\n"))+'</textarea></div>'
+        +field("Resposta correta (escreva igual à opção certa)",q.correct,'data-bind="aq:'+i+':'+qi+':correct"')
+        +'<button type="button" class="btn btn-danger btn-small" data-del-question="'+i+':'+qi+'">Excluir pergunta</button></div>';
+    }).join("");
+    var subs=state.assessmentSubmissions.filter(function(x){return x.assessmentId===a.id;});
+    var subHtml=subs.length?subs.map(function(sub){
+      var answers=(a.questions||[]).map(function(q,qi){
+        return "<p><b>"+(qi+1)+". "+esc(q.text||"Pergunta")+"</b><br>Resposta: "+esc((sub.answers||[])[qi]||"—")
+          +(q.type!=="texto"?"<br>Correta: "+esc(q.correct||"—"):"")+"</p>";
+      }).join("");
+      return '<div class="submission-card"><h4>'+esc(sub.studentName||"Aluno")+' · '+esc(sub.studentEmail||"")+'</h4>'
+        +"<p>"+fmtDate(sub.submittedAt)+" · <b>"+esc(submissionScoreText(a,sub))+"</b></p>"+answers
+        +'<div class="row">'+field("Nota manual (opcional, corrige a escrita)",sub.manualScore==null?"":sub.manualScore,'type="number" min="0" step="0.5" data-sub-score="'+sub.id+'"')+'</div>'
+        +'<div class="field"><label>Comentário / correção para o aluno</label><textarea rows="3" data-sub-comment="'+sub.id+'">'+esc(sub.teacherComment||"")+'</textarea></div>'
+        +'<button type="button" class="btn btn-wine btn-small" data-save-sub="'+sub.id+'">Salvar correção</button></div>';
+    }).join(""):'<p style="color:var(--muted)">Nenhuma resposta de aluno ainda neste aparelho.</p>';
+    return '<div class="editor-card"><h3>'+esc(a.title||"Nova prova/atividade")+'</h3>'
+      +'<div class="row">'+field("Título",a.title,'data-bind="a:'+i+':title"')
+      +'<div class="field"><label>Tipo</label><select data-bind="a:'+i+':kind"><option value="Prova"'+(a.kind!=="Atividade"?" selected":"")+'>Prova</option><option value="Atividade"'+(a.kind==="Atividade"?" selected":"")+'>Atividade</option></select></div></div>'
+      +'<div class="field"><label>Descrição / instruções</label><textarea rows="3" data-bind="a:'+i+':description">'+esc(a.description||"")+'</textarea></div>'
+      +'<div class="row"><label class="check-line"><input type="checkbox" data-bind="a:'+i+':published" '+(a.published?"checked":"")+'> Publicar para o aluno</label>'
+      +'<label class="check-line"><input type="checkbox" data-bind="a:'+i+':locked" '+(a.locked?"checked":"")+'> Bloquear: só aluno com teste ativo ou plano pago</label></div>'
+      +qs
+      +'<div class="row"><button type="button" class="btn btn-light" data-add-question="'+i+'">+ Adicionar pergunta</button>'
+      +'<button type="button" class="btn btn-danger" data-del-assessment="'+i+'">Excluir prova/atividade</button></div>'
+      +'<h4 style="color:var(--navy);margin-top:24px">Respostas e notas dos alunos</h4>'+subHtml+'</div>';
+  }).join("");
+  c.innerHTML='<div class="notice info">Crie a prova ou atividade, adicione perguntas e publique. Tudo salva sozinho com <b>✓ Salvo!</b> no topo. Respostas ficam <b>neste aparelho/navegador</b>; sem servidor/nuvem, resposta de outro celular/PC não chega sozinha aqui.</div>'
+    +'<div class="editor-card"><h3>📝 Provas e atividades</h3><button type="button" class="btn btn-wine" id="btnAddAssessment">+ Adicionar prova/atividade</button></div>'
+    +(cards||'<div class="empty-box">Nenhuma prova ou atividade ainda. Toque em adicionar para criar a primeira.</div>');
+  bindInputs(c,function(key,inp){
+    var p=key.split(":");
+    if(p[0]==="a"){
+      var a=state.assessments[Number(p[1])]; if(!a) return;
+      if(p[2]==="published"||p[2]==="locked") a[p[2]]=inp.checked; else a[p[2]]=inp.value;
+    }else if(p[0]==="aq"){
+      var aa=state.assessments[Number(p[1])]; if(!aa) return;
+      var q=(aa.questions||[])[Number(p[2])]; if(!q) return;
+      if(p[3]==="options") q.options=inp.value.split("\n").map(function(x){return x.trim();}).filter(Boolean);
+      else if(p[3]==="points") q.points=Number(inp.value)||0;
+      else q[p[3]]=inp.value;
+    }
+  });
+  c.querySelectorAll("[data-bind]").forEach(function(inp){
+    inp.addEventListener("change",function(){ renderPanelContent(); });
+  });
+  $("btnAddAssessment").addEventListener("click",function(){
+    state.assessments.push({id:uid(),title:"Nova prova",kind:"Prova",description:"",published:false,locked:true,createdAt:Date.now(),
+      questions:[{id:uid(),text:"",type:"multipla",options:["Opção 1","Opção 2"],correct:"Opção 1",points:1}]});
+    save(); renderPanelContent(); toast("Prova/atividade criada. Escreva as perguntas e publique.");
+  });
+  c.querySelectorAll("[data-add-question]").forEach(function(b){ b.addEventListener("click",function(){
+    var a=state.assessments[Number(b.getAttribute("data-add-question"))]; if(!a) return;
+    a.questions=a.questions||[]; a.questions.push({id:uid(),text:"",type:"multipla",options:["Opção 1","Opção 2"],correct:"Opção 1",points:1});
+    save(); renderPanelContent();
+  });});
+  c.querySelectorAll("[data-del-question]").forEach(function(b){ b.addEventListener("click",function(){
+    var p=b.getAttribute("data-del-question").split(":"); var a=state.assessments[Number(p[0])];
+    if(a) a.questions.splice(Number(p[1]),1); save(); renderPanelContent();
+  });});
+  c.querySelectorAll("[data-del-assessment]").forEach(function(b){ b.addEventListener("click",function(){
+    var a=state.assessments[Number(b.getAttribute("data-del-assessment"))];
+    state.assessments.splice(Number(b.getAttribute("data-del-assessment")),1);
+    if(a) state.assessmentSubmissions=state.assessmentSubmissions.filter(function(x){return x.assessmentId!==a.id;});
+    save(); renderPanelContent(); toast("Prova/atividade excluída.");
+  });});
+  c.querySelectorAll("[data-save-sub]").forEach(function(b){ b.addEventListener("click",function(){
+    var id=b.getAttribute("data-save-sub");
+    var sub=state.assessmentSubmissions.find(function(x){return x.id===id;}); if(!sub) return;
+    var comment=c.querySelector('[data-sub-comment="'+id+'"]');
+    var score=c.querySelector('[data-sub-score="'+id+'"]');
+    sub.teacherComment=comment?comment.value:"";
+    sub.manualScore=score&&score.value!==""?Number(score.value):null;
+    sub.correctedBy=currentUser.name||currentUser.email; sub.correctedAt=Date.now();
+    save(); renderPanelContent(); toast("✓ Correção salva para o aluno neste aparelho.");
+  });});
+}
+function renderStudentAssessments(c){
+  var acc=myAccount();
+  var list=state.assessments.filter(function(a){return a.published;});
+  if(!list.length){ c.innerHTML='<div class="empty-box">📝<br><b>Nenhuma prova ou atividade publicada ainda.</b></div>'; return; }
+  c.innerHTML='<div class="notice info">Responda e toque em enviar. Sua resposta e nota ficam salvas <b>neste aparelho/navegador</b>.</div>'
+    +list.map(function(a){
+      var locked=a.locked && !hasAccess();
+      var sub=state.assessmentSubmissions.find(function(x){return x.assessmentId===a.id&&x.accountId===(acc&&acc.id);});
+      if(locked) return '<div class="editor-card"><h3>'+esc(a.kind||"Prova")+" — "+esc(a.title)+'</h3><div class="lock-note">🔒 Bloqueado — destrava com teste grátis ativo ou plano pago confirmado pelo admin.</div></div>';
+      var qs=(a.questions||[]).map(function(q,qi){
+        var old=sub?(sub.answers||[])[qi]||"":"";
+        if(q.type==="texto") return '<fieldset class="assessment-q"><legend>'+(qi+1)+". "+esc(q.text||"Pergunta")+" ("+(Number(q.points)||0)+' ponto(s))</legend>'
+          +'<div class="field"><label>Sua resposta</label><textarea rows="4" data-answer="'+a.id+':'+qi+'">'+esc(old)+'</textarea></div></fieldset>';
+        return '<fieldset class="assessment-q"><legend>'+(qi+1)+". "+esc(q.text||"Pergunta")+" ("+(Number(q.points)||0)+' ponto(s))</legend>'
+          +(q.options||[]).map(function(opt){
+            return '<label class="assessment-option"><input type="radio" name="ans-'+a.id+'-'+qi+'" value="'+esc(opt)+'" data-answer="'+a.id+':'+qi+'"'+(old===opt?" checked":"")+'><span>'+esc(opt)+'</span></label>';
+          }).join("")+'</fieldset>';
+      }).join("");
+      return '<div class="editor-card"><h3>'+esc(a.kind||"Prova")+" — "+esc(a.title)+'</h3>'
+        +(a.description?"<p>"+esc(a.description)+"</p>":"")
+        +(a.locked?'<div class="open-note">🔓 Destravado para você — seu teste/plano está ativo.</div>':'<div class="open-note">🔓 Aberto para aluno.</div>')
+        +qs
+        +(sub?'<div class="notice ok"><b>Enviado em '+fmtDate(sub.submittedAt)+'.</b><br>'+esc(submissionScoreText(a,sub))
+          +(sub.teacherComment?"<br><b>Correção do professor/admin:</b> "+esc(sub.teacherComment):"")+'</div>':"")
+        +'<button type="button" class="btn btn-wine" data-submit-assessment="'+a.id+'">'+(sub?"Enviar respostas de novo":"Enviar respostas")+'</button></div>';
+    }).join("");
+  c.querySelectorAll("[data-submit-assessment]").forEach(function(b){ b.addEventListener("click",function(){
+    var a=state.assessments.find(function(x){return x.id===b.getAttribute("data-submit-assessment");});
+    if(!a||!acc) return;
+    if(a.locked&&!hasAccess()){ toast("🔒 Bloqueado: precisa teste ativo ou plano pago."); return; }
+    var answers=(a.questions||[]).map(function(q,qi){
+      if(q.type==="texto"){ var t=c.querySelector('[data-answer="'+a.id+':'+qi+'"]'); return t?t.value.trim():""; }
+      var r=c.querySelector('input[name="ans-'+a.id+'-'+qi+'"]:checked'); return r?r.value:"";
+    });
+    if(answers.some(function(x){return !x;})){ toast("Responda todas as perguntas antes de enviar."); return; }
+    var sub=state.assessmentSubmissions.find(function(x){return x.assessmentId===a.id&&x.accountId===acc.id;});
+    if(!sub){ sub={id:uid(),assessmentId:a.id,accountId:acc.id}; state.assessmentSubmissions.push(sub); }
+    sub.studentName=acc.name; sub.studentEmail=acc.email; sub.answers=answers; sub.submittedAt=Date.now();
+    sub.manualScore=null; sub.teacherComment="";
+    var g=gradeSubmission(a,answers); sub.autoScore=g.earned; sub.totalScore=g.total;
+    save(); renderPanelContent(); toast("✓ Respostas enviadas! "+submissionScoreText(a,sub));
+  });});
+}
+
+/* ---------- Chat visitante/aluno ↔ admin/professor (local) ---------- */
+var chatPendingAttachment=null, selectedChatThreadId="";
+function chatInitials(name){ return String(name||"L A").trim().split(/\s+/).slice(0,2).map(function(x){return x.charAt(0).toUpperCase();}).join("")||"LA"; }
+function currentChatThread(create){
+  var thread=null;
+  if(currentUser&&currentUser.role==="aluno") thread=state.chatThreads.find(function(t){return t.accountId===currentUser.id;});
+  if(!thread&&state.currentChatThreadId) thread=state.chatThreads.find(function(t){return t.id===state.currentChatThreadId;});
+  if(!thread&&create){
+    thread={id:uid(),accountId:currentUser&&currentUser.role==="aluno"?currentUser.id:"",
+      name:currentUser&&currentUser.role==="aluno"?currentUser.name:($("chatName").value.trim()||"Visitante"),
+      email:currentUser&&currentUser.role==="aluno"?currentUser.email:$("chatEmail").value.trim(),
+      createdAt:Date.now(),updatedAt:Date.now(),messages:[]};
+    state.chatThreads.push(thread); state.currentChatThreadId=thread.id;
+  }
+  return thread;
+}
+function chatAttachmentHtml(att){
+  if(!att) return "";
+  if(att.type&&att.type.indexOf("image/")===0) return '<img src="'+esc(att.dataUrl)+'" alt="Imagem anexada no chat">';
+  return '<br><a href="'+esc(att.dataUrl)+'" download="'+esc(att.name||"anexo")+'" style="color:inherit;font-weight:800">📎 '+esc(att.name||"Baixar anexo")+'</a>';
+}
+function chatMessagesHtml(thread,staffView){
+  if(!thread||!thread.messages.length) return '<div class="empty-box">Olá! 🤟<br>Escreva sua dúvida aqui para a Libras Ativa.</div>';
+  return thread.messages.map(function(m){
+    var staff=m.fromRole==="admin"||m.fromRole==="professor";
+    var mine=staffView?staff:!staff;
+    return '<div class="chat-row '+(staff?"staff":"")+(mine?" mine":"")+'">'
+      +'<span class="chat-avatar" aria-hidden="true">'+esc(chatInitials(staff?"Libras Ativa":m.fromName))+'</span>'
+      +'<div class="chat-bubble"><b>'+esc(m.fromName||"Visitante")+'</b><br>'+esc(m.text||"")+chatAttachmentHtml(m.attachment)
+      +'<span class="chat-meta">'+fmtDate(m.createdAt)+'</span></div></div>';
+  }).join("");
+}
+function renderChat(){
+  var identity=$("chatIdentity");
+  if(currentUser&&currentUser.role==="aluno"){
+    identity.style.display="none";
+  }else{
+    identity.style.display="";
+    var t=currentChatThread(false);
+    if(t&&document.activeElement!==$("chatName")&&document.activeElement!==$("chatEmail")){
+      $("chatName").value=t.name==="Visitante"?"":t.name||""; $("chatEmail").value=t.email||"";
+    }
+  }
+  var thread=currentChatThread(false);
+  $("chatMessages").innerHTML=chatMessagesHtml(thread,false);
+  $("chatMessages").scrollTop=$("chatMessages").scrollHeight;
+}
+function openChat(){
+  $("chatWindow").classList.add("open"); $("chatFab").setAttribute("aria-expanded","true");
+  renderChat(); setTimeout(function(){$("chatInput").focus();},40);
+}
+function closeChat(){
+  $("chatWindow").classList.remove("open"); $("chatFab").setAttribute("aria-expanded","false"); $("chatFab").focus();
+}
+function sendChatMessage(){
+  var text=$("chatInput").value.trim();
+  if(!text&&!chatPendingAttachment){ toast("Escreva uma mensagem no chat."); return; }
+  var thread=currentChatThread(true);
+  if(!(currentUser&&currentUser.role==="aluno")){
+    thread.name=$("chatName").value.trim()||"Visitante"; thread.email=$("chatEmail").value.trim();
+  }
+  thread.messages.push({id:uid(),fromRole:currentUser&&currentUser.role==="aluno"?"aluno":"visitante",
+    fromName:thread.name,text:text,attachment:chatPendingAttachment,createdAt:Date.now()});
+  thread.updatedAt=Date.now(); state.currentChatThreadId=thread.id;
+  $("chatInput").value=""; chatPendingAttachment=null; $("chatAttachName").textContent=""; $("chatAttach").value="";
+  save(); renderChat();
+}
+function renderChatInbox(c){
+  var threads=state.chatThreads.slice().sort(function(a,b){return b.updatedAt-a.updatedAt;});
+  if(!selectedChatThreadId&&threads.length) selectedChatThreadId=threads[0].id;
+  var selected=threads.find(function(t){return t.id===selectedChatThreadId;});
+  c.innerHTML='<div class="notice warn"><b>Chat neste aparelho:</b> sem servidor/nuvem, mensagens de outro celular/PC não chegam sozinhas aqui. Para chat de verdade entre aparelhos, precisa servidor/nuvem. Não é IA.</div>'
+    +'<div class="chat-inbox-grid"><div><h3 style="color:var(--navy)">Conversas</h3>'
+    +(threads.length?threads.map(function(t){
+      var last=t.messages[t.messages.length-1];
+      return '<button type="button" class="chat-thread-btn'+(selected&&t.id===selected.id?" active":"")+'" data-chat-thread="'+t.id+'"><b>'+esc(t.name||"Visitante")+'</b>'
+        +(t.email?"<br>"+esc(t.email):"")+'<br><span style="color:var(--muted)">'+esc(last?last.text||"Anexo":"Sem mensagens")+" · "+fmtDate(t.updatedAt)+'</span></button>';
+    }).join(""):'<div class="empty-box">Nenhuma conversa ainda neste aparelho.</div>')
+    +'</div><div><h3 style="color:var(--navy)">Responder</h3>'
+    +(selected?'<div class="chat-panel-messages" id="chatPanelMessages">'+chatMessagesHtml(selected,true)+'</div>'
+      +'<form class="chat-compose" id="chatReplyForm" style="border:2px solid #c9d8f5;border-radius:14px">'
+      +'<input id="chatReplyInput" type="text" placeholder="Digite aqui e pressione Enter." autocomplete="off" aria-label="Responder no chat">'
+      +'<button type="submit" class="chat-icon-btn chat-send" aria-label="Enviar resposta">➤</button></form>'
+      :'<div class="empty-box">Escolha uma conversa.</div>')
+    +'</div></div>';
+  c.querySelectorAll("[data-chat-thread]").forEach(function(b){ b.addEventListener("click",function(){
+    selectedChatThreadId=b.getAttribute("data-chat-thread"); renderPanelContent();
+  });});
+  var form=$("chatReplyForm");
+  if(form) form.addEventListener("submit",function(e){
+    e.preventDefault();
+    var text=$("chatReplyInput").value.trim(); if(!text||!selected) return;
+    selected.messages.push({id:uid(),fromRole:currentUser.role,fromName:(currentUser.name||"Libras Ativa")+" ("+(currentUser.role==="admin"?"admin":"professor")+")",
+      text:text,attachment:null,createdAt:Date.now()});
+    selected.updatedAt=Date.now(); save(); renderPanelContent(); renderChat(); toast("✓ Resposta enviada no chat deste aparelho.");
+  });
+  var box=$("chatPanelMessages"); if(box) box.scrollTop=box.scrollHeight;
+}
+$("chatFab").addEventListener("click",function(){
+  if($("chatWindow").classList.contains("open")) closeChat(); else openChat();
+});
+$("chatClose").addEventListener("click",closeChat);
+$("chatBack").addEventListener("click",closeChat);
+$("chatMenu").addEventListener("click",function(){ toast("Chat local neste aparelho. Sem servidor/nuvem e sem IA."); });
+$("chatForm").addEventListener("submit",function(e){ e.preventDefault(); sendChatMessage(); });
+document.querySelectorAll("[data-chat-emoji]").forEach(function(b){ b.addEventListener("click",function(){
+  $("chatInput").value+=b.getAttribute("data-chat-emoji"); $("chatInput").focus();
+});});
+$("chatAttach").addEventListener("change",function(){
+  var file=this.files[0]; if(!file) return;
+  if(file.size>1500000){ toast("Anexo muito grande. Escolha imagem/arquivo até 1,5 MB."); this.value=""; return; }
+  var reader=new FileReader();
+  reader.onload=function(){
+    chatPendingAttachment={name:file.name,type:file.type,dataUrl:String(reader.result||"")};
+    $("chatAttachName").textContent="📎 "+file.name; $("chatInput").focus();
+  };
+  reader.onerror=function(){ toast("Não consegui anexar esse arquivo."); };
+  reader.readAsDataURL(file);
+});
+document.addEventListener("keydown",function(e){
+  if(e.key==="Escape"&&$("chatWindow").classList.contains("open")) closeChat();
+});
+renderChat();
 
 /* ---------- Movimento 3D leve no cartão da foto ---------- */
 (function(){
