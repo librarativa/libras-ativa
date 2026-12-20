@@ -1549,6 +1549,9 @@ function openPanel(){
   $("panelTitle").textContent=(titles[currentUser.role]||"Painel")+" — "+state.siteName;
   panelTab = currentUser.role==="admin" ? "dashboard" : currentUser.role==="professor" ? "conteudo" : "minha-area";
   $("btnPublishTop").style.display=(currentUser.role==="admin"||currentUser.role==="professor")?"":"none";
+  $("btnDownloadHtmlTop").style.display=currentUser.role==="admin"?"":"none";
+  $("btnSaveTop").style.display=currentUser.role==="aluno"?"none":"";
+  $("savedInd").style.display=currentUser.role==="aluno"?"none":"";
   renderPanelTabs();
   $("panel").classList.add("open");
   save();
@@ -2410,6 +2413,7 @@ function exportableState(){
   return copy;
 }
 function downloadHtml(){
+  if(!currentUser || currentUser.role!=="admin"){ toast("Só o admin pode baixar o HTML do site."); return; }
   var clone=document.documentElement.cloneNode(true);
   var panel=clone.querySelector("#panel"); if(panel) panel.classList.remove("open");
   clone.querySelectorAll(".overlay.open").forEach(function(o){ o.classList.remove("open"); });
