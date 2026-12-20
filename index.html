@@ -470,7 +470,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
       <div class="trial-banner" id="trialBanner">
         <div style="flex:1;min-width:240px">
           <h3 id="trialTitle">🎁 Teste grátis</h3>
-          <p id="trialText">Crie sua conta de aluno e teste o conteúdo liberado por 7 dias, sem pagar.</p>
+          <p id="trialText">Crie sua conta de aluno e teste o conteúdo liberado por 30 dias, sem pagar.</p>
         </div>
         <button type="button" class="btn btn-gold" id="btnTrialPlans">Começar teste grátis</button>
       </div>
@@ -770,7 +770,7 @@ function defaultState(){
     ],
     contents:[], accounts:[], enrollments:[], messages:[], events:[], assessments:[], assessmentSubmissions:[], chatThreads:[], currentChatThreadId:"",
     invites:[], classes:[], goals:{monthly:0,annual:0},
-    trial:{amount:7,unit:"dias",warnHours:24,active:true,show:true,unlock:true,cardText:"",buttonText:"Começar teste grátis"},
+    trial:{amount:30,unit:"dias",warnHours:24,active:true,show:true,unlock:true,cardText:"",buttonText:"Começar teste grátis"},
     enrollButtonText:"Matricular — ir direto ao checkout",
     adminCreated:false
   };
@@ -816,16 +816,18 @@ loadState();
 ["contents","accounts","enrollments","messages","events","invites","classes","assessments","assessmentSubmissions","chatThreads"].forEach(function(k){ if(!Array.isArray(state[k])) state[k]=[]; });
 (state.plans||[]).forEach(function(p){ if(typeof p.active!=="boolean") p.active=true; if(typeof p.show!=="boolean") p.show=true; });
 if(typeof state.enrollButtonText!=="string" || !state.enrollButtonText.trim()) state.enrollButtonText="Matricular — ir direto ao checkout";
-if(!state.trial || typeof state.trial!=="object") state.trial={amount:7,unit:"dias",warnHours:24};
+if(!state.trial || typeof state.trial!=="object") state.trial={amount:30,unit:"dias",warnHours:24};
 if(typeof state.trial.active!=="boolean") state.trial.active=true;
 if(typeof state.trial.show!=="boolean") state.trial.show=true;
 if(typeof state.trial.unlock!=="boolean") state.trial.unlock=true;
 if(typeof state.trial.cardText!=="string") state.trial.cardText="";
 if(typeof state.trial.buttonText!=="string" || !state.trial.buttonText.trim()) state.trial.buttonText="Começar teste grátis";
+/* Publicação 2026-12-20: teste grátis de 30 dias visível para visitante, mesmo com estado antigo salvo neste aparelho. Aplica uma vez; depois o admin pode mudar no painel. */
+if(Number(state.trialPublishedVersion||0)<1){ state.trial.amount=30; state.trial.unit="dias"; state.trial.active=true; state.trial.show=true; state.trial.unlock=true; state.trial.cardText=""; state.trialPublishedVersion=1; }
 function trialActive(){ return !state.trial || state.trial.active!==false; }
 function trialVisible(){ return trialActive() && (!state.trial || state.trial.show!==false); }
 function trialUnlocks(){ return !state.trial || state.trial.unlock!==false; }
-function trialDurationText(){ var t=state.trial||{}; return (Number(t.amount)||7)+" "+(t.unit||"dias"); }
+function trialDurationText(){ var t=state.trial||{}; return (Number(t.amount)||30)+" "+(t.unit||"dias"); }
 function trialCardText(){ var t=state.trial||{}; return (t.cardText||"").trim() || ("Crie sua conta de aluno e teste o conteúdo liberado por "+trialDurationText()+", sem pagar."); }
 function lockedAccessText(){ return trialUnlocks() ? "destrava com teste grátis ativo ou plano pago confirmado pelo admin" : "só destrava com plano pago confirmado pelo admin"; }
 function enrollButtonLabel(){ return (state.enrollButtonText||"").trim() || "Matricular — ir direto ao checkout"; }
@@ -884,7 +886,7 @@ function myAccount(){
   if(!currentUser) return null;
   return state.accounts.find(function(a){ return a.id===currentUser.id; }) || null;
 }
-function trialMs(){ var t=state.trial; return (Number(t.amount)||7) * (t.unit==="horas" ? 3600e3 : 86400e3); }
+function trialMs(){ var t=state.trial; return (Number(t.amount)||30) * (t.unit==="horas" ? 3600e3 : 86400e3); }
 function accessInfo(acc){
   var now=Date.now();
   if(!acc) return {ok:false,status:"Visitante"};
