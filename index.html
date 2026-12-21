@@ -791,6 +791,12 @@ function loadState(){
   try{ var raw=localStorage.getItem(LS_KEY); if(raw) local=JSON.parse(raw); }catch(e){}
   try{ if(window.__EMBEDDED_STATE__) embedded=JSON.parse(JSON.stringify(window.__EMBEDDED_STATE__)); }catch(e){}
   if(embedded){
+    /* Estado embutido é público: nunca trazer contas/senhas/mensagens/etc. */
+    ["accounts","enrollments","messages","invites","classes","assessmentSubmissions","chatThreads"].forEach(function(k){ embedded[k]=[]; });
+    embedded.currentChatThreadId=""; embedded.goals={monthly:0,annual:0}; embedded.adminCreated=false;
+    laRepairContents(embedded.contents||[]);
+  }
+  if(embedded){
     var publishedAt=Number(embedded.__publishedAt)||1;
     /* Publicação nova vence textos/menu/planos/conteúdo, mas contas e dados
        privados já salvos neste aparelho são preservados. Aplica uma vez por
@@ -822,7 +828,59 @@ function save(showToast){
   $("savedInd").textContent = "✓ Salvo! " + hh + ":" + mm + ":" + ss;
   if(showToast) toast("✓ Salvo neste aparelho às " + hh + ":" + mm);
 }
+/* Reserva tocável da Aula 1: MP4 publicado ao lado do index.html.
+   Nunca deixar a aula publicada com videoLink vazio enquanto o MP4
+   novo ainda não subiu para a nuvem (senão iPhone/PC ficam 0:00). */
+var LA_AULA1_FALLBACK_VIDEO="aula-o-que-e-surdo-cultura.mp4";
+function laNormText(t){
+  return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();
+}
+function laIsAula1(c){
+  if(!c) return false;
+  var title=laNormText(c.title), cat=laNormText(c.category);
+  return title.indexOf("o que e surdo cultura")>=0 || (cat==="aula 1" && title.indexOf("surdo cultura")>=0);
+}
+function laEmbeddedContentFor(c){
+  try{
+    var list=(window.__EMBEDDED_STATE__&&window.__EMBEDDED_STATE__.contents)||[];
+    var found=null;
+    list.forEach(function(e){
+      if(found||!e) return;
+      if(c&&e.id&&e.id===c.id) found=e;
+      else if(c&&laNormText(e.title)&&laNormText(e.title)===laNormText(c.title)) found=e;
+    });
+    return found;
+  }catch(e){ return null; }
+}
+function laFallbackVideoLink(c,previous){
+  if(previous&&String(previous.videoLink||"").trim()) return String(previous.videoLink).trim();
+  var emb=laEmbeddedContentFor(c);
+  if(emb&&String(emb.videoLink||"").trim()) return String(emb.videoLink).trim();
+  if(laIsAula1(c)) return LA_AULA1_FALLBACK_VIDEO;
+  return "";
+}
+function laRepairContentVideo(c,previous){
+  if(!c) return c;
+  if(!String(c.videoLink||"").trim()){
+    var link=laFallbackVideoLink(c,previous);
+    if(link) c.videoLink=link;
+  }
+  return c;
+}
+function laRepairContents(list,previousList){
+  var prevById={}, prevByTitle={};
+  (previousList||[]).forEach(function(c){
+    if(!c) return;
+    if(c.id) prevById[c.id]=c;
+    var t=laNormText(c.title); if(t) prevByTitle[t]=c;
+  });
+  (list||[]).forEach(function(c){
+    laRepairContentVideo(c,(c&&prevById[c.id])||(c&&prevByTitle[laNormText(c.title)])||null);
+  });
+  return list;
+}
 loadState();
+laRepairContents(state.contents||[]);
 ["contents","accounts","enrollments","messages","events","invites","classes","assessments","assessmentSubmissions","chatThreads"].forEach(function(k){ if(!Array.isArray(state[k])) state[k]=[]; });
 (state.plans||[]).forEach(function(p){ if(typeof p.active!=="boolean") p.active=true; if(typeof p.show!=="boolean") p.show=true; });
 if(typeof state.enrollButtonText!=="string" || !state.enrollButtonText.trim()) state.enrollButtonText="Matricular — ir direto ao checkout";
@@ -1415,10 +1473,27 @@ function loadPlayerItem(){
     updateDoneBtn();
     return;
   }
+  laRepairContentVideo(c);
   var v=document.createElement("video");
   v.controls=false; v.playsInline=true; v.preload="auto"; v.disablePictureInPicture=false;
+  v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline","");
   v.setAttribute("aria-label",c.title||"Vídeo da aula");
+  if(c.coverUrl) v.poster=c.coverUrl;
   stage.appendChild(v); playerVideo=v;
+  var fallbackVideo=laFallbackVideoLink(c);
+  var triedFallback=false;
+  function playerVideoFailed(){
+    if(playerVideo!==v) return;
+    if(fallbackVideo && !triedFallback && v.getAttribute("src")!==fallbackVideo){
+      triedFallback=true;
+      $("playerDesc").textContent="O vídeo principal não carregou. Tentando o vídeo reserva da aula…";
+      v.src=fallbackVideo; v.load();
+      return;
+    }
+    $("playerDesc").textContent="⚠️ Este vídeo não carregou neste aparelho. Confira a internet e toque Assistir de novo. Se continuar, peça ao administrador para salvar o MP4 de novo na nuvem.";
+    $("pcTime").textContent="0:00 / 0:00";
+  }
+  v.addEventListener("error",playerVideoFailed);
   if(isMp4Link(c.videoLink)){
     v.src=c.videoLink;
   }else if(c.hasVideo || (embeddedMediaFor(c)&&embeddedMediaFor(c).video)){
@@ -1428,14 +1503,20 @@ function loadPlayerItem(){
         if(playerVideo!==v) return;
         if(blob){ playerBlobUrl=URL.createObjectURL(blob); v.src=playerBlobUrl; }
         else if(embVideo){ v.src=embVideo; }
+        else if(fallbackVideo){ v.src=fallbackVideo; }
         else{ $("playerDesc").textContent="Vídeo não encontrado neste aparelho. Peça ao administrador para adicionar o MP4 de novo."; }
-      });
+      }).catch(function(){ if(fallbackVideo&&playerVideo===v) v.src=fallbackVideo; else playerVideoFailed(); });
     }else{ v.src=embVideo; }
+  }else if(fallbackVideo){
+    v.src=fallbackVideo;
   }else{
     $("playerDesc").textContent=(c.description||"")+" (Sem vídeo ainda — só o texto/material.)";
   }
   v.addEventListener("timeupdate",updatePlayerTime);
-  v.addEventListener("loadedmetadata",function(){ applyPlayerSpeed(); applyPlayerQuality(); updatePlayerTime(); });
+  v.addEventListener("loadedmetadata",function(){
+    if(!v.duration){ playerVideoFailed(); return; }
+    applyPlayerSpeed(); applyPlayerQuality(); updatePlayerTime();
+  });
   v.addEventListener("play",function(){ $("pcPlay").textContent="⏸"; $("pcPlay").setAttribute("aria-label","Pausar"); });
   v.addEventListener("pause",function(){ $("pcPlay").textContent="▶"; $("pcPlay").setAttribute("aria-label","Reproduzir"); });
   v.addEventListener("click",function(){ togglePlay(); });
@@ -1813,6 +1894,11 @@ function renderContentEditor(c){
     if(parts[0]!=="c") return;
     var item=state.contents[Number(parts[1])]; if(!item) return;
     if(parts[2]==="published"||parts[2]==="locked") item[parts[2]]=inp.checked;
+    else if(parts[2]==="videoLink"&&!String(inp.value||"").trim()){
+      /* Não apagar o link tocável: mantém reserva até upload concluir. */
+      item.videoLink=laFallbackVideoLink(item,item);
+      if(item.videoLink) inp.value=item.videoLink;
+    }
     else item[parts[2]]=inp.value;
     renderContents();
   });
@@ -2510,19 +2596,30 @@ function fmtBytes(n){
   return (n/(1024*1024)).toFixed(1).replace(".",",")+" MB";
 }
 function publicStateForPublish(media){
-  var copy=JSON.parse(JSON.stringify(state));
-  /* Arquivo público: nada de contas, senhas/hash, matrículas, mensagens,
-     convites, turmas ou metas privadas. Só site, planos e conteúdo. */
-  copy.accounts=[]; copy.enrollments=[]; copy.messages=[]; copy.invites=[];
-  copy.classes=[]; copy.goals={monthly:0,annual:0}; copy.adminCreated=false;
-  copy.assessmentSubmissions=[]; copy.chatThreads=[]; copy.currentChatThreadId="";
-  copy.assessments=(copy.assessments||[]).filter(function(a){return a.published;});
-  delete copy.__appliedPublishedAt;
+  /* Estado PÚBLICO (site_state legível por visitante e arquivo publicado):
+     lista permitida somente. Nunca contas, senhas/hash, matrículas,
+     mensagens, convites, turmas, metas, respostas de prova ou chat. */
+  var allowed=["siteName","heroKicker","heroSub","heroLead","startDate","courseIntro","courseNote",
+    "learn","whatsapp","whatsappLink","instagram","instagramLink","menu","plans","trial",
+    "enrollButtonText","trialPublishedVersion"];
+  var copy={};
+  allowed.forEach(function(k){
+    if(state[k]!=null) copy[k]=JSON.parse(JSON.stringify(state[k]));
+  });
+  copy.events=(state.events||[]).map(function(ev){
+    return {id:ev.id||"",title:ev.title||"",when:ev.when||0,note:ev.note||""};
+  });
+  copy.assessments=(state.assessments||[]).filter(function(a){return a.published;}).map(function(a){
+    var clean=JSON.parse(JSON.stringify(a));
+    delete clean.submissions; delete clean.responses; delete clean.answersByStudent;
+    return clean;
+  });
   copy.__publishedAt=Date.now();
-  copy.contents=(copy.contents||[]).map(function(item){
+  copy.contents=(state.contents||[]).map(function(item){
     var m=media&&media[item.id];
+    var repaired=laRepairContentVideo(JSON.parse(JSON.stringify(item)),item);
     return {id:item.id,title:item.title||"",description:item.description||"",message:item.message||"",
-      category:item.category||"",videoLink:item.videoLink||"",coverUrl:item.coverUrl||"",
+      category:item.category||"",videoLink:repaired.videoLink||"",coverUrl:item.coverUrl||"",
       videoCloudPath:item.videoCloudPath||"",coverCloudPath:item.coverCloudPath||"",
       videoCloudSource:item.videoCloudSource||"",coverCloudSource:item.coverCloudSource||"",
       hasVideo:!!item.hasVideo,
@@ -3283,6 +3380,9 @@ function laSetSession(user){
     laSuppressPush=false;
     renderPublic();
     return laRefreshCloudData().then(function(){
+      if(laIsStaff()&&laCloudStateNeedsCleanup&&laCloudStateLoaded){
+        return laPushSiteState(false).then(function(){ laUploadPendingLocalMedia(); return p; });
+      }
       if(laIsStaff()) laUploadPendingLocalMedia();
       return p;
     });
@@ -3300,16 +3400,32 @@ function laNormalizeState(){
   });
   if(!state.trial || typeof state.trial!=="object") state.trial={amount:30,unit:"dias",warnHours:24,active:true,show:true,unlock:true,cardText:"",buttonText:"Começar teste grátis"};
 }
+var laCloudStateNeedsCleanup=false;
 function laApplyCloudState(data){
   if(!data || typeof data!=="object" || !Object.keys(data).length) return false;
   var priv={};
   ["accounts","enrollments","messages","invites","classes","goals","assessmentSubmissions","chatThreads","currentChatThreadId"].forEach(function(k){
     priv[k]=state[k];
   });
+  var privateKeys=["accounts","enrollments","messages","invites","classes","goals","assessmentSubmissions","chatThreads","currentChatThreadId","adminCreated"];
+  if(privateKeys.some(function(k){ return Object.prototype.hasOwnProperty.call(data,k); })) laCloudStateNeedsCleanup=true;
   var adminCreated=state.adminCreated;
+  var previousContents=JSON.parse(JSON.stringify(state.contents||[]));
   var localContents={};
   (state.contents||[]).forEach(function(c){ localContents[c.id]=c; });
-  state=Object.assign(defaultState(),JSON.parse(JSON.stringify(data)));
+  /* Ignorar qualquer chave privada vinda de site_state: só lista pública. */
+  var allowed=["siteName","heroKicker","heroSub","heroLead","startDate","courseIntro","courseNote",
+    "learn","whatsapp","whatsappLink","instagram","instagramLink","menu","plans","contents","events",
+    "assessments","trial","enrollButtonText","trialPublishedVersion","__publishedAt"];
+  var clean={};
+  allowed.forEach(function(k){
+    if(data[k]!=null) clean[k]=JSON.parse(JSON.stringify(data[k]));
+  });
+  clean.assessments=(clean.assessments||[]).filter(function(a){return a&&a.published;});
+  var hadEmptyVideo=(clean.contents||[]).some(function(c){ return c&&!String(c.videoLink||"").trim()&&laFallbackVideoLink(c,null); });
+  if(hadEmptyVideo) laCloudStateNeedsCleanup=true;
+  laRepairContents(clean.contents||[],previousContents);
+  state=Object.assign(defaultState(),clean);
   (state.contents||[]).forEach(function(c){
     var local=localContents[c.id]; if(!local) return;
     /* Arquivo ainda só neste aparelho não some quando a nuvem carrega:
@@ -3322,6 +3438,7 @@ function laApplyCloudState(data){
     if(local.videoLink&&local.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0&&!(c.videoLink&&c.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0)){
       c.videoLink=local.videoLink; c.videoCloudPath=local.videoCloudPath||""; c.videoCloudSource=local.videoCloudSource||"";
     }
+    laRepairContentVideo(c,local);
   });
   Object.keys(priv).forEach(function(k){ if(priv[k]!=null) state[k]=priv[k]; });
   state.adminCreated=!!adminCreated || (state.accounts||[]).some(function(a){return a.role==="admin";});
@@ -3333,12 +3450,14 @@ function laApplyCloudState(data){
 }
 function laPushSiteState(manual){
   if(!laClient || !laIsStaff()) return Promise.resolve(false);
+  laRepairContents(state.contents||[]);
   var pub=laPublicState();
   laSetSaved("☁️ Salvando na nuvem…");
   return laClient.from("site_state").upsert({
       id:1, data:pub, updated_at:new Date().toISOString(), updated_by:laUser?laUser.id:null
     }).then(function(r){
       if(r.error) throw r.error;
+      laCloudStateNeedsCleanup=false;
       laBaselineHash=laPublicHash();
       var now=new Date();
       laSetSaved("✓ Salvo na nuvem "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0")+":"+String(now.getSeconds()).padStart(2,"0"));
@@ -3434,6 +3553,8 @@ window.laUploadContentMedia=function(item,kind,file,opts){
   if(sizeMB>50&&!opts.quiet){
     toast("⚠️ Arquivo grande ("+Math.round(sizeMB)+" MB). No plano grátis pode passar do limite; vou tentar enviar sem travar a página — não feche esta tela.");
   }
+  var previousVideoLink=item.videoLink||"", previousVideoCloudPath=item.videoCloudPath||"", previousVideoCloudSource=item.videoCloudSource||"";
+  var previousCoverUrl=item.coverUrl||"", previousCoverCloudPath=item.coverCloudPath||"", previousCoverCloudSource=item.coverCloudSource||"";
   laMediaUploading[key]=true;
   var label=kind==="video"?"vídeo":"capa";
   laMediaStatus(item,kind,"☁️ Enviando "+label+" para a nuvem… 0%");
@@ -3460,14 +3581,26 @@ window.laUploadContentMedia=function(item,kind,file,opts){
       });
     })
     .catch(function(err){
+      /* Falha não apaga link tocável nem caminho da nuvem anterior. */
+      if(kind==="video"){
+        if(!String(item.videoLink||"").trim()) item.videoLink=previousVideoLink||laFallbackVideoLink(item,null);
+        if(!item.videoCloudPath) item.videoCloudPath=previousVideoCloudPath;
+        if(!item.videoCloudSource) item.videoCloudSource=previousVideoCloudSource;
+        laRepairContentVideo(item,null);
+      }else{
+        if(!item.coverUrl) item.coverUrl=previousCoverUrl;
+        if(!item.coverCloudPath) item.coverCloudPath=previousCoverCloudPath;
+        if(!item.coverCloudSource) item.coverCloudSource=previousCoverCloudSource;
+      }
+      save(); renderContents();
       var m=String((err&&err.message)||err||"");
       var hint=/payload|too large|exceeded|413/i.test(m)
         ? " Arquivo grande demais para o plano grátis: comprima o MP4 (ou mande o arquivo na conversa) e tente de novo."
         : /bucket|not found/i.test(m)
         ? " A pasta de arquivos da nuvem ainda não está pronta."
         : "";
-      laMediaStatus(item,kind,"⚠️ Não subiu para a nuvem; ficou neste aparelho.");
-      if(!opts.quiet) toast("⚠️ Não consegui enviar o "+label+" para a nuvem: "+m+"."+hint+" Ficou salvo neste aparelho como reserva.");
+      laMediaStatus(item,kind,"⚠️ Não subiu para a nuvem; ficou neste aparelho."+(kind==="video"&&item.videoLink?" O vídeo reserva continua tocável para aluno e visitante.":""));
+      if(!opts.quiet) toast("⚠️ Não consegui enviar o "+label+" para a nuvem: "+m+"."+hint+" Ficou salvo neste aparelho como reserva."+(kind==="video"&&item.videoLink?" O link anterior continua tocável.":""));
       return false;
     })
     .then(function(ok){ delete laMediaUploading[key]; return ok; });
@@ -4290,6 +4423,9 @@ document.addEventListener("click",function(e){
             .then(function(r2){
               var data=r2.data?r2.data.data:null;
               if(laIsStaff() && (!data || !Object.keys(data).length)){
+                return laPushSiteState(false).then(function(){ return laUploadPendingLocalMedia(); });
+              }
+              if(laIsStaff()&&laCloudStateNeedsCleanup){
                 return laPushSiteState(false).then(function(){ return laUploadPendingLocalMedia(); });
               }
               if(laIsStaff()) return laUploadPendingLocalMedia();
