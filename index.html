@@ -524,7 +524,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
   <div class="modal">
     <button type="button" class="close-x" data-close="authOverlay" aria-label="Fechar">✕</button>
     <h2 id="authTitle">Entrar</h2>
-    <div class="notice info">Sua conta fica salva <b>só neste aparelho/navegador</b>. Não é nuvem e não passa para outro aparelho sozinha.</div>
+    <div class="notice info">Sua conta fica salva <b>na nuvem</b> ☁️ Entra em qualquer aparelho pelo mesmo link, sem sumir ao recarregar a página.</div>
     <div class="auth-tabs" role="tablist">
       <button type="button" data-auth-mode="login" class="active">Entrar</button>
       <button type="button" data-auth-mode="register">Criar conta</button>
@@ -556,7 +556,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
       <button type="button" class="link-btn" id="btnForgot">Esqueci a senha</button>
     </div>
     <div id="forgotBox" style="display:none">
-      <div class="notice warn">Recuperação só neste aparelho: crie uma senha nova para o e-mail digitado acima. Isso não envia e-mail.</div>
+      <div class="notice warn">Vamos enviar um <b>e-mail para trocar a senha</b> para o endereço digitado acima.</div>
       <div class="field"><label for="newPass">Senha nova</label><input id="newPass" type="password" autocomplete="new-password"></div>
       <button type="button" class="btn btn-navy" id="btnResetPass" style="width:100%">Salvar senha nova neste aparelho</button>
     </div>
@@ -569,7 +569,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
     <button type="button" class="close-x" data-close="adminOverlay" aria-label="Fechar">✕</button>
     <h2 id="adminTitle">Login admin</h2>
     <div id="adminMsg"></div>
-    <div class="notice info" id="adminIntro">Área do dono do site. A conta de admin fica <b>só neste aparelho/navegador</b>.</div>
+    <div class="notice info" id="adminIntro">Área do dono do site. A conta de admin fica salva <b>na nuvem</b> ☁️ Entra em qualquer aparelho pelo mesmo link.</div>
     <form id="adminForm">
       <div class="field"><label for="adminEmail">E-mail do admin</label><input id="adminEmail" type="email" autocomplete="username" required="" placeholder="voce@email.com" data-listener-added_a7ab13ad="true" data-listener-added_61e91043="true"></div>
       <div class="field"><label for="adminPass">Senha</label><input id="adminPass" type="password" autocomplete="current-password" required=""></div>
@@ -732,7 +732,7 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
 /* ============================================================
    Libras Ativa — site público em arquivo único.
    Funciona sozinho no PC (file://) e publicado como index.html.
-   Contas, edições e matrículas ficam SÓ neste aparelho/navegador.
+   Contas, edições, matrículas, vídeos e capas ficam salvos na nuvem e aparecem em qualquer aparelho pelo mesmo link.
    ============================================================ */
 var MP_LINK = "https://mpago.la/2eRqZyx";
 var PAY_METHODS = ["Pix","Boleto","Cartão de crédito","Cartão de débito","Fatura"];
@@ -1019,8 +1019,11 @@ function renderContents(){
   area.querySelectorAll("[data-cover]").forEach(function(el){
     var cid=el.getAttribute("data-cover");
     var emb=window.__EMBEDDED_MEDIA__&&window.__EMBEDDED_MEDIA__[cid];
+    var item=(state.contents||[]).find(function(x){return x.id===cid;});
     var img=null;
-    if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; img.src=emb.cover; el.appendChild(img); }
+    if(item&&item.coverUrl){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; img.src=item.coverUrl; el.appendChild(img); }
+    else if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; img.src=emb.cover; el.appendChild(img); }
+    if(item&&item.coverUrl) return;
     idbGet(cid+"-cover").then(function(blob){
       if(blob){ if(!img){ img=document.createElement("img"); img.alt="Capa da aula"; img.loading="lazy"; img.decoding="async"; el.appendChild(img); } img.src=URL.createObjectURL(blob); }
     });
@@ -1202,8 +1205,8 @@ function openAdminLogin(){
   $("adminTitle").textContent = creating ? "Criar meu admin" : "Login admin";
   $("adminSubmit").textContent = creating ? "Criar admin e entrar" : "Entrar";
   $("adminIntro").innerHTML = creating
-    ? "Primeiro acesso <b>neste aparelho</b>: crie o e-mail e a senha do dono do site. Fica só neste aparelho/navegador, senha guardada só como código (hash)."
-    : "Área do dono do site. A conta de admin fica <b>só neste aparelho/navegador</b>.";
+    ? "Primeiro acesso: crie sua conta pelo <b>Teste grátis</b> com seu e-mail e senha. Depois o dono promove seu e-mail a admin na nuvem e você entra aqui, em qualquer aparelho."
+    : "Área do dono do site. A conta de admin fica salva <b>na nuvem</b> ☁️ Entra em qualquer aparelho pelo mesmo link.";
   openOverlay("adminOverlay");
 }
 $("adminForm").addEventListener("submit",function(e){
@@ -1550,7 +1553,7 @@ $("pcDownload").addEventListener("click",function(){
 <script>
 "use strict";
 /* ============================================================
-   Painel — admin completo, professor e aluno (só neste aparelho)
+   Painel — admin completo, professor e aluno (nuvem)
    ============================================================ */
 var panelTab="dashboard";
 function openPanel(){
@@ -1761,15 +1764,17 @@ function renderContentEditor(c){
       +'<div class="field"><label>Descrição / texto (aparece para o visitante)</label><textarea rows="2" data-bind="c:'+i+':description">'+esc(item.description||"")+"</textarea></div>"
       +'<div class="field"><label>Mensagem para o aluno (aparece no player)</label><textarea rows="2" data-bind="c:'+i+':message">'+esc(item.message||"")+"</textarea></div>"
       +'<div class="drop-zone" data-drop="'+i+'">'
-      +"<b>🎬 Vídeo da aula</b><br>"+(item.hasVideo?"✓ MP4 salvo neste aparelho: "+esc(item.videoName||"vídeo.mp4"):"Nenhum MP4 ainda. Arraste o arquivo para cá ou clique no botão.")
+      +"<b>🎬 Vídeo da aula</b><br>"+(item.videoLink&&item.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0?"☁️ ✓ Vídeo salvo na nuvem: "+esc(item.videoName||"vídeo.mp4")+" — aluno e visitante veem em qualquer aparelho.":item.hasVideo?"⏳ MP4 neste aparelho: "+esc(item.videoName||"vídeo.mp4")+" — ao entrar como admin/professor na nuvem, ele sobe sozinho para aluno e visitante verem.":"Nenhum MP4 ainda. Arraste o arquivo para cá ou clique no botão.")
       +'<br><label class="btn btn-wine btn-small" style="margin-top:10px;cursor:pointer">📁 Adicionar arquivo do PC - MP4'
       +'<input type="file" accept="video/mp4,video/*" data-video-file="'+i+'" style="display:none"></label>'
+      +'<div class="hint" data-media-status="'+item.id+'-video" style="margin-top:8px"></div>'
       +"</div>"
       +field("Ou link de vídeo (YouTube, Vimeo ou MP4)",item.videoLink,'data-bind="c:'+i+':videoLink" placeholder="https://..."')
       +'<div class="drop-zone"><b>🖼️ Capa miniatura</b><br>'
-      +(item.hasCover?"✓ Capa salva neste aparelho.":"Nenhuma capa ainda.")
+      +(item.coverUrl?"☁️ ✓ Capa salva na nuvem — aparece para aluno e visitante em qualquer aparelho.":item.hasCover?"⏳ Capa neste aparelho — ao entrar como admin/professor na nuvem, ela sobe sozinha.":"Nenhuma capa ainda.")
       +'<br><label class="btn btn-navy btn-small" style="margin-top:10px;cursor:pointer">🖼️ Adicionar capa miniatura do PC'
       +'<input type="file" accept="image/*" data-cover-file="'+i+'" style="display:none"></label>'
+      +'<div class="hint" data-media-status="'+item.id+'-cover" style="margin-top:8px"></div>'
       +'<div data-cover-preview="'+i+'"></div></div>'
       +'<label class="check-line"><input type="checkbox" data-bind="c:'+i+':published" '+(item.published?"checked":"")+"> Publicar (aparece no site)</label>"
       +'<label class="check-line"><input type="checkbox" data-bind="c:'+i+':locked" '+(item.locked?"checked":"")+"> Bloquear (conteúdo bloqueado: '+lockedAccessText()+')</label>"
@@ -1781,7 +1786,7 @@ function renderContentEditor(c){
       +"</div></div>";
   }).join("");
   c.innerHTML=
-    '<div class="notice info">Adicione vídeo MP4 do PC e capa miniatura. Salvar aqui guarda <b>neste aparelho</b> — ainda <b>não</b> publica para o visitante. Para o visitante ver no link, toque em <b>🚀 Publicar atualização p/ visitante</b>.</div>'
+    '<div class="notice info">Adicione vídeo MP4 do PC e capa miniatura. Logado como <b>admin/professor na nuvem</b>, o arquivo <b>sobe para a nuvem ☁️</b> e aluno e visitante veem em Conteúdo / Material, em qualquer aparelho. Sem nuvem, fica só neste aparelho como reserva.</div>'
     +'<div class="editor-card"><h3>🚀 Publicar atualização p/ visitante</h3><p>Gera o arquivo <b>libras-ativa-publicar.html</b> com conteúdos, capas e MP4 embutidos. Depois é só mandar esse arquivo para o Muse na conversa para publicar no mesmo link.</p><button type="button" class="btn btn-gold btn-big" id="btnPublishEditor">🚀 Publicar atualização p/ visitante</button></div>'
     +'<div class="editor-card bulk-add" id="bulkAddCard"><h3>🎬 Adicionar vários de uma vez</h3>'
     +'<p style="color:var(--muted)">Escolha <b>vários MP4 do PC</b> de uma vez: cada vídeo vira uma aula separada, com o título pelo nome do arquivo. Se quiser capas, escolha as capas primeiro — elas casam com os vídeos <b>pela ordem</b> (1ª capa no 1º vídeo, 2ª capa no 2º...). Também pode arrastar vários MP4 para cá.</p>'
@@ -1815,7 +1820,7 @@ function renderContentEditor(c){
     inp.addEventListener("change",function(){ renderPanelContent(); });
   });
   $("btnAddContent").addEventListener("click",function(){
-    state.contents.push({id:uid(),title:"",description:"",message:"",category:"",videoLink:"",
+    state.contents.push({id:uid(),title:"",description:"",message:"",category:"",videoLink:"",coverUrl:"",
       hasVideo:false,videoName:"",hasCover:false,published:false,locked:true,createdAt:Date.now()});
     save(); renderPanelContent(); toast("Conteúdo criado. Escreva o título e adicione o MP4 e a capa.");
   });
@@ -1853,16 +1858,28 @@ function renderContentEditor(c){
       chain=chain.then(function(){
         if(!isVideoFile(file)){ errors.push(file.name+" (não é vídeo MP4)"); return; }
         var item={id:uid(),title:titleFromFileName(file.name),description:"",message:"",category:"",
-          videoLink:"",hasVideo:false,videoName:file.name,hasCover:false,
+          videoLink:"",coverUrl:"",hasVideo:false,videoName:file.name,hasCover:false,
           published:published,locked:locked,createdAt:Date.now()};
         return idbPut(item.id+"-video",file).then(function(){
           item.hasVideo=true;
           var cover=covers[idx];
+          var coverPromise=Promise.resolve();
           if(cover){
             if(!isImageFile(cover)){ errors.push(cover.name+" (capa não é imagem; aula entrou sem capa)"); }
-            else return idbPut(item.id+"-cover",cover).then(function(){ item.hasCover=true; })
+            else coverPromise=idbPut(item.id+"-cover",cover).then(function(){ item.hasCover=true; })
               .catch(function(){ errors.push(cover.name+" (não consegui salvar a capa; aula entrou sem capa)"); });
           }
+          return coverPromise.then(function(){
+            if(window.laUploadContentMedia){
+              status.textContent="☁️ Enviando para a nuvem: "+file.name+" — não feche esta tela.";
+              return window.laUploadContentMedia(item,"video",file,{quiet:true}).then(function(ok){
+                if(!ok) errors.push(file.name+" (ficou neste aparelho; não subiu para a nuvem agora)");
+                if(cover&&item.hasCover) return window.laUploadContentMedia(item,"cover",cover,{quiet:true}).then(function(ok2){
+                  if(!ok2) errors.push(cover.name+" (capa ficou neste aparelho; não subiu para a nuvem agora)");
+                });
+              });
+            }
+          });
         }).then(function(){
           state.contents.push(item); added++;
           status.textContent="⏳ Adicionando... "+added+" de "+files.length+" pronto(s).";
@@ -1900,6 +1917,13 @@ function renderContentEditor(c){
     var item=state.contents[i]; if(!item||!file) return;
     idbPut(item.id+"-video",file).then(function(){
       item.hasVideo=true; item.embeddedVideo=false; item.videoName=file.name; save(); renderPanelContent();
+      if(window.laUploadContentMedia){
+        toast("☁️ Enviando vídeo para a nuvem: "+file.name);
+        return window.laUploadContentMedia(item,"video",file).then(function(ok){
+          save(); renderContents(); renderPanelContent();
+          if(ok) toast("☁️ ✓ Vídeo salvo na nuvem! Aluno e visitante já veem.");
+        });
+      }
       toast("✓ MP4 salvo neste aparelho: "+file.name);
     }).catch(function(){ toast("Não consegui salvar o MP4 neste aparelho."); });
   }
@@ -1921,6 +1945,13 @@ function renderContentEditor(c){
       if(!item||!file) return;
       idbPut(item.id+"-cover",file).then(function(){
         item.hasCover=true; item.embeddedCover=false; save(); renderContents(); renderPanelContent();
+        if(window.laUploadContentMedia){
+          toast("☁️ Enviando capa para a nuvem…");
+          return window.laUploadContentMedia(item,"cover",file).then(function(ok){
+            save(); renderContents(); renderPanelContent();
+            if(ok) toast("☁️ ✓ Capa salva na nuvem! Aluno e visitante já veem.");
+          });
+        }
         toast("✓ Capa salva neste aparelho.");
       }).catch(function(){ toast("Não consegui salvar a capa."); });
     });
@@ -1929,8 +1960,9 @@ function renderContentEditor(c){
     var item=state.contents[Number(el.getAttribute("data-cover-preview"))];
     if(!item) return;
     var emb=embeddedMediaFor(item), img=null;
-    if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Prévia da capa"; img.src=emb.cover; el.appendChild(img); }
-    if(item.hasCover) idbGet(item.id+"-cover").then(function(blob){
+    if(item.coverUrl){ img=document.createElement("img"); img.alt="Prévia da capa"; img.src=item.coverUrl; el.appendChild(img); }
+    else if(emb&&emb.cover){ img=document.createElement("img"); img.alt="Prévia da capa"; img.src=emb.cover; el.appendChild(img); }
+    if(item.hasCover&&!item.coverUrl) idbGet(item.id+"-cover").then(function(blob){
       if(blob){ if(!img){ img=document.createElement("img"); img.alt="Prévia da capa"; el.appendChild(img); } img.src=URL.createObjectURL(blob); }
     });
   });
@@ -1947,7 +1979,8 @@ function renderContentEditor(c){
       var item=state.contents[Number(b.getAttribute("data-dup"))];
       var copy=JSON.parse(JSON.stringify(item));
       copy.id=uid(); copy.title=(copy.title||"Conteúdo")+" (cópia)"; copy.published=false;
-      copy.hasVideo=false; copy.videoName=""; copy.hasCover=false; copy.embeddedVideo=false; copy.embeddedCover=false;
+      copy.hasVideo=false; copy.hasCover=false; copy.embeddedVideo=false; copy.embeddedCover=false;
+      /* videoLink/coverUrl da nuvem continuam valendo na cópia */
       state.contents.push(copy); save(); renderPanelContent();
       toast("Conteúdo duplicado como rascunho (adicione o MP4 e a capa de novo).");
     });
@@ -2489,7 +2522,10 @@ function publicStateForPublish(media){
   copy.contents=(copy.contents||[]).map(function(item){
     var m=media&&media[item.id];
     return {id:item.id,title:item.title||"",description:item.description||"",message:item.message||"",
-      category:item.category||"",videoLink:item.videoLink||"",hasVideo:!!item.hasVideo,
+      category:item.category||"",videoLink:item.videoLink||"",coverUrl:item.coverUrl||"",
+      videoCloudPath:item.videoCloudPath||"",coverCloudPath:item.coverCloudPath||"",
+      videoCloudSource:item.videoCloudSource||"",coverCloudSource:item.coverCloudSource||"",
+      hasVideo:!!item.hasVideo,
       videoName:item.videoName||"",hasCover:!!item.hasCover,published:!!item.published,
       locked:!!item.locked,createdAt:item.createdAt||0,
       embeddedVideo:!!(m&&m.video),embeddedCover:!!(m&&m.cover)};
@@ -2693,17 +2729,17 @@ function generatePublishFile(job){
 function renderBackup(c){
   c.innerHTML=
     '<div class="editor-card"><h3>🚀 Publicar atualização p/ visitante</h3>'
-    +'<p>Salvar no admin guarda neste aparelho, mas ainda <b>não</b> publica para o visitante. Toque no botão para gerar <b>libras-ativa-publicar.html</b> com textos, menu, planos, conteúdos publicados/rascunhos, capas e MP4 embutidos — sem contas, senhas ou matrículas. Depois manda o arquivo para o Muse na conversa para publicar no mesmo link.</p>'
+    +'<p>Salvar no admin logado na nuvem já publica para o visitante pelo mesmo link. Este botão é reserva: gera <b>libras-ativa-publicar.html</b> com textos, menu, planos, conteúdos publicados/rascunhos, capas e MP4 embutidos — sem contas, senhas ou matrículas. Depois manda o arquivo para o Muse na conversa para publicar no mesmo link.</p>'
     +'<button type="button" class="btn btn-gold btn-big" id="btnPublishBackup">🚀 Publicar atualização p/ visitante</button></div>'
     +'<div class="editor-card"><h3>⬇ Baixar HTML do meu site</h3>'
-    +'<p>Arquivo único, completo, que funciona sozinho aberto no PC e publicado como <b>index.html</b> num site público. Suas edições de textos, menu e planos vão dentro do arquivo. Senhas nunca vão no arquivo. Vídeos MP4 e capas ficam neste aparelho — faça o backup de dados abaixo e guarde os arquivos originais.</p>'
+    +'<p>Arquivo único, completo, que funciona sozinho aberto no PC e publicado como <b>index.html</b> num site público. Suas edições de textos, menu e planos vão dentro do arquivo. Senhas nunca vão no arquivo. Vídeos MP4 e capas enviados pelo admin/professor ficam na nuvem; guarde também os arquivos originais como reserva.</p>'
     +'<button type="button" class="btn btn-gold" id="btnDownloadHtml">⬇ Baixar HTML do meu site</button></div>'
     +'<div class="editor-card"><h3>💾 Backup dos dados (JSON, sem senhas)</h3>'
     +'<div class="row"><button type="button" class="btn btn-navy" id="btnExportJson">Exportar dados JSON</button>'
     +'<label class="btn btn-light" style="cursor:pointer">Importar dados JSON<input type="file" accept="application/json,.json" id="importJson" style="display:none"></label></div>'
-    +'<div class="notice warn" style="margin-top:14px">⚠️ Não limpe os dados do navegador sem backup: contas, edições, matrículas, vídeos e capas deste site ficam só neste aparelho.</div></div>'
+    +'<div class="notice warn" style="margin-top:14px">☁️ Contas, edições, matrículas, vídeos e capas salvos na nuvem continuam em qualquer aparelho. Arquivo ainda só neste aparelho some se limpar os dados do navegador — entre como admin/professor para ele subir.</div></div>'
     +'<div class="editor-card"><h3>🔒 Segurança e limites honestos</h3>'
-    +"<p>Este é um site público em arquivo único: <b>não</b> tem banco de dados permanente, servidor, confirmação automática de pagamento nem sincronização entre aparelhos. Senhas ficam só como código (hash) neste aparelho. Para contas de verdade em todos os aparelhos, é preciso um sistema com servidor.</p></div>";
+    +"<p>Contas de aluno, professor e admin, conteúdos, vídeos e capas ficam salvos <b>na nuvem</b> ☁️ e entram em qualquer aparelho pelo mesmo link. Pagamento continua sem confirmação automática: o admin confirma e libera o acesso.</p></div>";
   $("btnPublishBackup").addEventListener("click",function(){ openPublishFlow(); });
   $("btnDownloadHtml").addEventListener("click",downloadHtml);
   $("btnExportJson").addEventListener("click",function(){
@@ -3177,6 +3213,8 @@ function laApplyCloudTexts(){
   if(np && np.parentElement) np.parentElement.style.display = laRecovery ? "" : "none";
   var rb=$("btnResetPass");
   if(rb) rb.textContent = laRecovery ? "Salvar senha nova" : "Enviar e-mail para trocar a senha";
+  var ai=$("adminIntro");
+  if(ai) ai.innerHTML="Área do dono do site. A conta de admin fica salva <b>na nuvem</b> ☁️ Entra em qualquer aparelho pelo mesmo link.";
   var chat=$("chatLocalNote");
   if(chat) chat.innerHTML="Chat salvo <b>na nuvem</b> ☁️ Sua mensagem chega para a equipe da Libras Ativa.";
   HELP.forEach(function(item){
@@ -3244,7 +3282,10 @@ function laSetSession(user){
     laOrigSave(false);
     laSuppressPush=false;
     renderPublic();
-    return laRefreshCloudData().then(function(){ return p; });
+    return laRefreshCloudData().then(function(){
+      if(laIsStaff()) laUploadPendingLocalMedia();
+      return p;
+    });
   });
 }
 
@@ -3266,7 +3307,22 @@ function laApplyCloudState(data){
     priv[k]=state[k];
   });
   var adminCreated=state.adminCreated;
+  var localContents={};
+  (state.contents||[]).forEach(function(c){ localContents[c.id]=c; });
   state=Object.assign(defaultState(),JSON.parse(JSON.stringify(data)));
+  (state.contents||[]).forEach(function(c){
+    var local=localContents[c.id]; if(!local) return;
+    /* Arquivo ainda só neste aparelho não some quando a nuvem carrega:
+       mantém a marca local para subir sozinho (admin/professor). */
+    if(local.hasVideo&&!(c.videoLink&&c.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0)){
+      c.hasVideo=true; if(local.videoName) c.videoName=local.videoName;
+    }
+    if(local.hasCover&&!c.coverUrl){ c.hasCover=true; }
+    if(local.coverUrl&&!c.coverUrl){ c.coverUrl=local.coverUrl; c.coverCloudPath=local.coverCloudPath||""; c.coverCloudSource=local.coverCloudSource||""; }
+    if(local.videoLink&&local.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0&&!(c.videoLink&&c.videoLink.indexOf("/storage/v1/object/public/libras-ativa-media/")>=0)){
+      c.videoLink=local.videoLink; c.videoCloudPath=local.videoCloudPath||""; c.videoCloudSource=local.videoCloudSource||"";
+    }
+  });
   Object.keys(priv).forEach(function(k){ if(priv[k]!=null) state[k]=priv[k]; });
   state.adminCreated=!!adminCreated || (state.accounts||[]).some(function(a){return a.role==="admin";});
   laNormalizeState();
@@ -3301,6 +3357,167 @@ function laSchedulePush(){
   laSetSaved("☁️ Salvando na nuvem…");
   laPushTimer=setTimeout(function(){ laPushSiteState(false); },1200);
 }
+/* ---------- Vídeo/capa na nuvem (Supabase Storage) ----------
+   Bucket público libras-ativa-media: leitura pública, escrita só
+   admin/professor, apagar só admin (políticas no Supabase).
+   O arquivo também fica no IndexedDB deste aparelho como reserva,
+   mas aluno/visitante tocam pela URL pública da nuvem. */
+var LA_MEDIA_BUCKET = "libras-ativa-media";
+var laMediaUploading = {}; /* itemId-kind -> true, evita duplicar */
+var laPendingMediaDone = false;
+var laCloudStateLoaded = false;
+function laIsCloudMediaUrl(url){
+  return !!url && String(url).indexOf("/storage/v1/object/public/"+LA_MEDIA_BUCKET+"/")>=0;
+}
+function laMediaFingerprint(file){
+  if(!file) return "";
+  return [file.name||"", file.size||0, file.lastModified||0].join(":");
+}
+function laMediaStatus(item,kind,text){
+  try{
+    document.querySelectorAll('[data-media-status="'+item.id+'-'+kind+'"]').forEach(function(el){ el.textContent=text; });
+  }catch(e){}
+  if(text) laSetSaved(text.length>60 ? text.slice(0,60)+"…" : text);
+}
+function laSafeMediaName(name,kind){
+  var base=String(name||(kind==="video"?"video.mp4":"capa.jpg")).split(/[\\/]/).pop();
+  var ext=(base.match(/\.([a-z0-9]{2,5})$/i)||[])[1]||"";
+  base=base.replace(/\.[^.]+$/,"").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60)||kind;
+  if(kind==="video" && !/^(mp4|m4v|webm|mov)$/i.test(ext)) ext="mp4";
+  if(kind==="cover" && !/^(png|jpe?g|webp|gif)$/i.test(ext)) ext="jpg";
+  return base+"."+ext.toLowerCase();
+}
+function laUploadWithProgress(path,file,onProgress){
+  return laClient.auth.getSession().then(function(r){
+    var session=r&&r.data?r.data.session:null;
+    if(!session||!session.access_token) throw new Error("sessão da nuvem não encontrada; entre de novo");
+    return new Promise(function(resolve,reject){
+      var xhr=new XMLHttpRequest();
+      xhr.open("POST",LA_SUPABASE_URL+"/storage/v1/object/"+LA_MEDIA_BUCKET+"/"+path.split("/").map(encodeURIComponent).join("/"),true);
+      xhr.setRequestHeader("apikey",LA_SUPABASE_KEY);
+      xhr.setRequestHeader("Authorization","Bearer "+session.access_token);
+      xhr.setRequestHeader("x-upsert","true");
+      xhr.setRequestHeader("cache-control","3600");
+      if(file.type) xhr.setRequestHeader("content-type",file.type);
+      xhr.upload.onprogress=function(e){
+        if(e.lengthComputable&&onProgress) onProgress(Math.round(e.loaded*100/e.total));
+      };
+      xhr.onload=function(){
+        if(xhr.status>=200&&xhr.status<300){ resolve(true); return; }
+        var msg=xhr.responseText||("HTTP "+xhr.status);
+        try{ var j=JSON.parse(msg); msg=j.message||j.error||msg; }catch(e){}
+        reject(new Error(msg));
+      };
+      xhr.onerror=function(){ reject(new Error("sem conexão durante o envio")); };
+      xhr.onabort=function(){ reject(new Error("envio interrompido")); };
+      xhr.send(file);
+    });
+  });
+}
+window.laUploadContentMedia=function(item,kind,file,opts){
+  opts=opts||{};
+  if(!item||!file) return Promise.resolve(false);
+  if(!laClient||!laIsStaff()){
+    if(!opts.quiet) toast("Arquivo salvo neste aparelho. Entre como admin/professor na nuvem para ele subir e o aluno ver.");
+    return Promise.resolve(false);
+  }
+  var key=item.id+"-"+kind;
+  if(laMediaUploading[key]) return Promise.resolve(false);
+  var fingerprint=laMediaFingerprint(file);
+  var currentUrl=kind==="video"?item.videoLink:item.coverUrl;
+  var currentSource=kind==="video"?item.videoCloudSource:item.coverCloudSource;
+  if(laIsCloudMediaUrl(currentUrl)&&currentSource&&currentSource===fingerprint){
+    return Promise.resolve(true); /* já está na nuvem, não duplica */
+  }
+  var sizeMB=(file.size||0)/1048576;
+  if(sizeMB>50&&!opts.quiet){
+    toast("⚠️ Arquivo grande ("+Math.round(sizeMB)+" MB). No plano grátis pode passar do limite; vou tentar enviar sem travar a página — não feche esta tela.");
+  }
+  laMediaUploading[key]=true;
+  var label=kind==="video"?"vídeo":"capa";
+  laMediaStatus(item,kind,"☁️ Enviando "+label+" para a nuvem… 0%");
+  var path="contents/"+item.id+"/"+kind+"-"+Date.now()+"-"+laSafeMediaName(file.name,kind);
+  return laUploadWithProgress(path,file,function(pct){
+      laMediaStatus(item,kind,"☁️ Enviando "+label+" para a nuvem… "+pct+"%");
+    })
+    .then(function(){
+      var pub=laClient.storage.from(LA_MEDIA_BUCKET).getPublicUrl(path);
+      var url=pub&&pub.data?pub.data.publicUrl:"";
+      if(!url) throw new Error("a nuvem não devolveu o link público");
+      if(kind==="video"){
+        item.videoLink=url; item.videoCloudPath=path; item.videoCloudSource=fingerprint;
+        item.hasVideo=true; if(file.name) item.videoName=file.name;
+      }else{
+        item.coverUrl=url; item.coverCloudPath=path; item.coverCloudSource=fingerprint;
+        item.hasCover=true;
+      }
+      laMediaStatus(item,kind,"☁️ ✓ "+(kind==="video"?"Vídeo":"Capa")+" salvo na nuvem.");
+      save(); renderContents();
+      return laPushSiteState(false).then(function(ok){
+        if(!ok&&!opts.quiet) toast("Arquivo subiu, mas o salvar na nuvem falhou. Toque Salvar de novo.");
+        return true;
+      });
+    })
+    .catch(function(err){
+      var m=String((err&&err.message)||err||"");
+      var hint=/payload|too large|exceeded|413/i.test(m)
+        ? " Arquivo grande demais para o plano grátis: comprima o MP4 (ou mande o arquivo na conversa) e tente de novo."
+        : /bucket|not found/i.test(m)
+        ? " A pasta de arquivos da nuvem ainda não está pronta."
+        : "";
+      laMediaStatus(item,kind,"⚠️ Não subiu para a nuvem; ficou neste aparelho.");
+      if(!opts.quiet) toast("⚠️ Não consegui enviar o "+label+" para a nuvem: "+m+"."+hint+" Ficou salvo neste aparelho como reserva.");
+      return false;
+    })
+    .then(function(ok){ delete laMediaUploading[key]; return ok; });
+};
+/* Arquivo que já estava só neste aparelho (ex.: MP4 novo no PC do
+   admin) sobe sozinho uma vez ao abrir logado como equipe. */
+function laUploadPendingLocalMedia(){
+  if(laPendingMediaDone||!laCloudStateLoaded||!laClient||!laIsStaff()) return Promise.resolve(false);
+  laPendingMediaDone=true;
+  var jobs=[];
+  (state.contents||[]).forEach(function(item){
+    if(item.hasVideo) jobs.push({item:item,kind:"video"});
+    if(item.hasCover) jobs.push({item:item,kind:"cover"});
+  });
+  var sent=0, failed=0;
+  var chain=Promise.resolve();
+  jobs.forEach(function(job){
+    chain=chain.then(function(){
+      return idbGet(job.item.id+"-"+job.kind).then(function(blob){
+        if(!blob) return; /* sem arquivo local: nada a migrar */
+        var file=blob;
+        if(!file.name){
+          var fallbackName=job.kind==="video"?(job.item.videoName||"video.mp4"):"capa.jpg";
+          try{ file=new File([blob],fallbackName,{type:blob.type||""}); }catch(e){ file=blob; }
+        }
+        var url=job.kind==="video"?job.item.videoLink:job.item.coverUrl;
+        var source=job.kind==="video"?job.item.videoCloudSource:job.item.coverCloudSource;
+        if(laIsCloudMediaUrl(url)&&source===laMediaFingerprint(file)) return;
+        /* Vídeo local pendente substitui link antigo/local; capa local
+           pendente ganha URL pública. Link YouTube/Vimeo escolhido no
+           campo não é trocado sozinho. */
+        if(job.kind==="video"&&job.item.videoLink&&/youtube\.com|youtu\.be|vimeo\.com/i.test(job.item.videoLink)) return;
+        return window.laUploadContentMedia(job.item,job.kind,file,{quiet:true}).then(function(ok){
+          if(ok) sent++; else failed++;
+        });
+      });
+    });
+  });
+  return chain.then(function(){
+    if(sent){
+      save(); renderContents();
+      if($("panel").classList.contains("open")&&currentUser) renderPanelContent();
+      toast("☁️ ✓ "+sent+" arquivo(s) deste aparelho salvo(s) na nuvem! Aluno e visitante já veem em Conteúdo / Material.");
+    }else if(failed){
+      toast("⚠️ Arquivo(s) deste aparelho ainda não subiram para a nuvem. Abra Conteúdo / Material e toque Salvar de novo, ou confira o tamanho do MP4.");
+      laPendingMediaDone=false; /* permite tentar de novo no próximo salvar/login */
+    }
+    return sent>0;
+  }).catch(function(){ laPendingMediaDone=false; return false; });
+}
 function laScheduleProgress(){
   if(laSuppressPush || !laClient || !laProfile || laProfile.role!=="aluno") return;
   var acc=myAccount(); if(!acc || !acc.cloud) return;
@@ -3315,6 +3532,7 @@ function laScheduleProgress(){
 }
 /* save() continua salvando local e, para equipe na nuvem, sincroniza o site */
 save = function(showToast){
+  if(showToast&&laIsStaff()) setTimeout(function(){ laUploadPendingLocalMedia(); },50);
   laOrigSave(false);
   if(showToast && !laIsStaff()){
     var now=new Date();
@@ -4059,6 +4277,7 @@ document.addEventListener("click",function(e){
       if(data && Object.keys(data).length){
         laApplyCloudState(data);
       }
+      laCloudStateLoaded=true;
       laBaselineHash=laPublicHash();
       return laClient.auth.getSession();
     })
@@ -4071,8 +4290,9 @@ document.addEventListener("click",function(e){
             .then(function(r2){
               var data=r2.data?r2.data.data:null;
               if(laIsStaff() && (!data || !Object.keys(data).length)){
-                return laPushSiteState(false);
+                return laPushSiteState(false).then(function(){ return laUploadPendingLocalMedia(); });
               }
+              if(laIsStaff()) return laUploadPendingLocalMedia();
               laBaselineHash=laPublicHash();
               return true;
             });
@@ -4082,6 +4302,7 @@ document.addEventListener("click",function(e){
     })
     .catch(function(){
       /* Nuvem indisponível: mantém modelo embutido/local, sem quebrar o site. */
+      laCloudStateLoaded=true;
       laBaselineHash=laPublicHash();
     });
 })();
