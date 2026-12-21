@@ -725,6 +725,8 @@ section.block.alt{background:linear-gradient(180deg,#fff,#f7faff)}
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <script>
 "use strict";
 /* ============================================================
@@ -3114,5 +3116,975 @@ bindGoto(document);
 save();
 </script>
 
+
+
+<script>
+"use strict";
+/* ============================================================
+   Libras Ativa — nuvem grátis (Supabase)
+   Contas de aluno/professor/admin sempre, em qualquer aparelho,
+   pelo mesmo link. Se a nuvem não abrir (sem internet/CDN),
+   o site continua funcionando com os dados locais como reserva.
+   A publishable key é pública do cliente; a segurança fica nas
+   políticas RLS do banco (schema.sql). Nenhuma chave secreta aqui.
+   ============================================================ */
+var LA_SUPABASE_URL = "https://ttaaeosxgbkzynzsfgqu.supabase.co";
+var LA_SUPABASE_KEY = "sb_publishable_dbmYlF7YvgUpyMq0fOsEwg_fQ2xtBcm";
+var laClient = null, laUser = null, laProfile = null, laCloudOk = false;
+var laSuppressPush = false, laPushTimer = null, laProgressTimer = null;
+var laBaselineHash = "", laRecovery = false;
+var laProfiles = [], laEnrollments = [], laMessages = [], laDataLoaded = false;
+var laOrigSave = save;
+
+function laIsStaff(){ return !!(laProfile && (laProfile.role==="admin" || laProfile.role==="professor")); }
+function laIso(ms){ return ms ? new Date(ms).toISOString() : null; }
+function laMs(iso){ return iso ? Date.parse(iso) : 0; }
+function laPublicState(){
+  var pub = publicStateForPublish(null);
+  return pub;
+}
+function laPublicHash(){
+  try{
+    var pub = laPublicState(); pub.__publishedAt = 0;
+    return JSON.stringify(pub);
+  }catch(e){ return ""; }
+}
+function laSetSaved(text){ var el=$("savedInd"); if(el) el.textContent=text; }
+function laCloudErrorText(err){
+  var m = String((err && err.message) || err || "");
+  if(/invalid login credentials/i.test(m)) return "E-mail ou senha não conferem na nuvem. Confira e tente de novo, ou toque em <b>Esqueci a senha</b>.";
+  if(/email not confirmed/i.test(m)) return "Seu e-mail ainda não foi confirmado. Abra seu e-mail, toque no link de confirmação da Libras Ativa/Supabase e depois entre aqui.";
+  if(/already registered|already exists|user already/i.test(m)) return "Já existe uma conta com esse e-mail na nuvem. Toque em <b>Entrar</b>.";
+  if(/password/i.test(m) && /least|short|weak/i.test(m)) return "Crie uma senha maior, com pelo menos 6 letras/números.";
+  if(/rate limit|too many/i.test(m)) return "Muitas tentativas agora. Espere um pouquinho e tente de novo.";
+  return "Não consegui falar com a nuvem agora ("+esc(m||"sem conexão")+"). Confira a internet e tente de novo.";
+}
+function laIsNetworkError(err){
+  var m = String((err && err.message) || err || "");
+  return /fetch|network|failed to fetch|load failed|timeout|offline/i.test(m);
+}
+
+/* ---------- Textos da tela quando a nuvem está ativa ---------- */
+function laApplyCloudTexts(){
+  if(!laCloudOk) return;
+  var n=document.querySelector("#authOverlay .notice.info");
+  if(n) n.innerHTML="Sua conta fica salva <b>na nuvem</b> ☁️ Entra em qualquer aparelho pelo mesmo link, sem sumir ao recarregar a página.";
+  var h=$("authPassHint");
+  if(h) h.textContent="A senha fica guardada com segurança na nuvem. Não compartilhe sua senha.";
+  var fb=document.querySelector("#forgotBox .notice");
+  if(fb && !laRecovery) fb.innerHTML="Vamos enviar um <b>e-mail para trocar a senha</b> para o endereço digitado acima.";
+  var np=$("newPass");
+  if(np && np.parentElement) np.parentElement.style.display = laRecovery ? "" : "none";
+  var rb=$("btnResetPass");
+  if(rb) rb.textContent = laRecovery ? "Salvar senha nova" : "Enviar e-mail para trocar a senha";
+  var chat=$("chatLocalNote");
+  if(chat) chat.innerHTML="Chat salvo <b>na nuvem</b> ☁️ Sua mensagem chega para a equipe da Libras Ativa.";
+  HELP.forEach(function(item){
+    if(item[0]==="Minha conta funciona em outro aparelho?")
+      item[1]="Sim. Sua conta fica salva na nuvem: abra o mesmo link em qualquer celular ou PC, toque em Entrar com seu e-mail e senha, e seu acesso continua lá.";
+    if(item[0]==="Esqueci a senha.")
+      item[1]="Na tela Entrar, toque em Esqueci a senha. Enviamos um e-mail para você criar uma senha nova.";
+  });
+}
+
+/* ---------- Perfil na nuvem <-> conta espelho local ---------- */
+function laMirrorProfile(p){
+  if(!p) return null;
+  var acc = state.accounts.find(function(a){ return a.id===p.id; });
+  if(!acc){
+    acc = state.accounts.find(function(a){ return a.email===String(p.email||"").toLowerCase() && a.cloud; });
+  }
+  var data = {
+    id:p.id, name:p.name||String(p.email||"").split("@")[0], email:String(p.email||"").toLowerCase(),
+    phone:"", role:p.role||"aluno", passHash:"", cloud:true,
+    createdAt:laMs(p.created_at)||Date.now(), lastAccess:Date.now(),
+    blocked:!!p.blocked, lifetime:!!p.lifetime,
+    trialStart:0, trialUntil:laMs(p.trial_until), paidUntil:laMs(p.paid_until),
+    planName:p.plan_name||"", progress:Array.isArray(p.progress)?p.progress:[]
+  };
+  if(acc) Object.assign(acc,data); else { acc=data; state.accounts.push(acc); }
+  if(p.role==="admin") state.adminCreated=true;
+  currentUser={id:acc.id,name:acc.name,email:acc.email,role:acc.role};
+  return acc;
+}
+function laEnsureProfile(user){
+  return laClient.from("profiles").select("*").eq("id",user.id).maybeSingle()
+    .then(function(r){
+      if(r.error) throw r.error;
+      if(r.data) return r.data;
+      var meta=user.user_metadata||{};
+      var wantsTrial = meta.wants_trial===true || meta.wants_trial==="true";
+      try{
+        var pending=JSON.parse(localStorage.getItem("laPendingTrial")||"null");
+        if(pending && pending.email===String(user.email||"").toLowerCase()) wantsTrial=true;
+      }catch(e){}
+      var row={
+        id:user.id,
+        name:meta.name||String(user.email||"").split("@")[0],
+        email:String(user.email||"").toLowerCase(),
+        role:"aluno",
+        plan_name:wantsTrial?"Teste grátis":"",
+        trial_until:wantsTrial?laIso(Date.now()+trialMs()):null
+      };
+      return laClient.from("profiles").insert(row).select("*").single()
+        .then(function(r2){
+          if(r2.error) throw r2.error;
+          try{ localStorage.removeItem("laPendingTrial"); }catch(e){}
+          return r2.data;
+        });
+    });
+}
+function laSetSession(user){
+  laUser=user||null;
+  if(!user){ laProfile=null; return Promise.resolve(null); }
+  return laEnsureProfile(user).then(function(p){
+    laProfile=p;
+    laSuppressPush=true;
+    laMirrorProfile(p);
+    laOrigSave(false);
+    laSuppressPush=false;
+    renderPublic();
+    return laRefreshCloudData().then(function(){ return p; });
+  });
+}
+
+/* ---------- Estado público do site na nuvem ---------- */
+function laNormalizeState(){
+  ["contents","accounts","enrollments","messages","events","invites","classes","assessments","assessmentSubmissions","chatThreads"].forEach(function(k){
+    if(!Array.isArray(state[k])) state[k]=[];
+  });
+  (state.plans||[]).forEach(function(p){
+    if(typeof p.active!=="boolean") p.active=true;
+    if(typeof p.show!=="boolean") p.show=true;
+  });
+  if(!state.trial || typeof state.trial!=="object") state.trial={amount:30,unit:"dias",warnHours:24,active:true,show:true,unlock:true,cardText:"",buttonText:"Começar teste grátis"};
+}
+function laApplyCloudState(data){
+  if(!data || typeof data!=="object" || !Object.keys(data).length) return false;
+  var priv={};
+  ["accounts","enrollments","messages","invites","classes","goals","assessmentSubmissions","chatThreads","currentChatThreadId"].forEach(function(k){
+    priv[k]=state[k];
+  });
+  var adminCreated=state.adminCreated;
+  state=Object.assign(defaultState(),JSON.parse(JSON.stringify(data)));
+  Object.keys(priv).forEach(function(k){ if(priv[k]!=null) state[k]=priv[k]; });
+  state.adminCreated=!!adminCreated || (state.accounts||[]).some(function(a){return a.role==="admin";});
+  laNormalizeState();
+  laSuppressPush=true; laOrigSave(false); laSuppressPush=false;
+  renderPublic();
+  if($("panel").classList.contains("open") && currentUser) renderPanelContent();
+  return true;
+}
+function laPushSiteState(manual){
+  if(!laClient || !laIsStaff()) return Promise.resolve(false);
+  var pub=laPublicState();
+  laSetSaved("☁️ Salvando na nuvem…");
+  return laClient.from("site_state").upsert({
+      id:1, data:pub, updated_at:new Date().toISOString(), updated_by:laUser?laUser.id:null
+    }).then(function(r){
+      if(r.error) throw r.error;
+      laBaselineHash=laPublicHash();
+      var now=new Date();
+      laSetSaved("✓ Salvo na nuvem "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0")+":"+String(now.getSeconds()).padStart(2,"0"));
+      if(manual) toast("✓ Salvo na nuvem! Todo mundo vê pelo mesmo link.");
+      return true;
+    }).catch(function(err){
+      laSetSaved("⚠️ Erro ao salvar na nuvem");
+      toast("⚠️ Não salvou na nuvem: "+String((err&&err.message)||err)+". Ficou salvo neste aparelho; tente Salvar de novo.");
+      return false;
+    });
+}
+function laSchedulePush(){
+  if(laSuppressPush || !laIsStaff()) return;
+  if(laPublicHash()===laBaselineHash) return;
+  clearTimeout(laPushTimer);
+  laSetSaved("☁️ Salvando na nuvem…");
+  laPushTimer=setTimeout(function(){ laPushSiteState(false); },1200);
+}
+function laScheduleProgress(){
+  if(laSuppressPush || !laClient || !laProfile || laProfile.role!=="aluno") return;
+  var acc=myAccount(); if(!acc || !acc.cloud) return;
+  clearTimeout(laProgressTimer);
+  laProgressTimer=setTimeout(function(){
+    laClient.from("profiles").update({
+      progress:acc.progress||[], name:acc.name||laProfile.name, updated_at:new Date().toISOString()
+    }).eq("id",laProfile.id).then(function(r){
+      if(!r.error) laProfile.progress=acc.progress||[];
+    }).catch(function(){});
+  },800);
+}
+/* save() continua salvando local e, para equipe na nuvem, sincroniza o site */
+save = function(showToast){
+  laOrigSave(false);
+  if(showToast && !laIsStaff()){
+    var now=new Date();
+    toast("✓ Salvo neste aparelho às "+String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"));
+  }
+  laSchedulePush();
+  laScheduleProgress();
+};
+
+/* ---------- Dados da nuvem (perfis, matrículas, provas, mensagens) ---------- */
+function laProfileName(id){
+  var p=laProfiles.find(function(x){return x.id===id;});
+  return p?(p.name||p.email):"Aluno";
+}
+function laProfileEmail(id){
+  var p=laProfiles.find(function(x){return x.id===id;});
+  return p?p.email:"";
+}
+function laMergeSubmissions(rows){
+  var cloud=(rows||[]).map(function(r){
+    return { id:r.id, cloud:true, assessmentId:r.assessment_id, accountId:r.student_id,
+      studentName:laProfileName(r.student_id), studentEmail:laProfileEmail(r.student_id),
+      answers:Array.isArray(r.answers)?r.answers:[], submittedAt:laMs(r.created_at),
+      manualScore:(r.score===null||r.score===undefined)?null:Number(r.score),
+      teacherComment:r.comment||"", autoScore:(r.score===null||r.score===undefined)?null:Number(r.score) };
+  });
+  var localOnly=state.assessmentSubmissions.filter(function(s){ return !s.cloud; });
+  state.assessmentSubmissions=cloud.concat(localOnly);
+}
+function laRefreshCloudData(){
+  if(!laClient || !laUser) return Promise.resolve(false);
+  var jobs=[];
+  if(laIsStaff()){
+    jobs.push(laClient.from("profiles").select("*").order("created_at",{ascending:true})
+      .then(function(r){ if(!r.error) laProfiles=r.data||[]; }));
+    jobs.push(laClient.from("enrollments").select("*").order("created_at",{ascending:false})
+      .then(function(r){ if(!r.error) laEnrollments=r.data||[]; }));
+    jobs.push(laClient.from("messages").select("*").order("created_at",{ascending:false}).limit(200)
+      .then(function(r){ if(!r.error) laMessages=r.data||[]; }));
+    jobs.push(laClient.from("assessment_submissions").select("*").order("created_at",{ascending:false})
+      .then(function(r){ if(!r.error) laMergeSubmissions(r.data||[]); }));
+  }else{
+    jobs.push(laClient.from("assessment_submissions").select("*").eq("student_id",laUser.id)
+      .then(function(r){ if(!r.error) laMergeSubmissions(r.data||[]); }));
+    jobs.push(laClient.from("enrollments").select("*").eq("student_id",laUser.id).order("created_at",{ascending:false})
+      .then(function(r){ if(!r.error) laEnrollments=r.data||[]; }));
+    jobs.push(laClient.from("messages").select("*").eq("sender_id",laUser.id).order("created_at",{ascending:false}).limit(100)
+      .then(function(r){ if(!r.error) laMessages=r.data||[]; }));
+  }
+  return Promise.all(jobs).then(function(){
+    laDataLoaded=true;
+    laSuppressPush=true; laOrigSave(false); laSuppressPush=false;
+    return true;
+  }).catch(function(){ return false; });
+}
+
+/* ---------- Entrar / criar conta / teste / senha (nuvem) ---------- */
+function laLocalLogin(email,pass,adminOnly){
+  return hashPass(pass).then(function(hash){
+    if(adminOnly){
+      var adm=state.accounts.find(function(a){ return a.role==="admin" && a.email===email; });
+      if(!adm || adm.passHash!==hash){ msgBox("adminMsg","E-mail ou senha do admin não conferem. A nuvem está indisponível agora e não achei admin local com esses dados.","bad"); return; }
+      loginAs(adm); closeOverlay("adminOverlay"); toast("Bem-vindo, admin! 🤟 (reserva local)"); openPanel(); return;
+    }
+    var acc=findAccount(email);
+    if(!acc || acc.passHash!==hash){ msgBox("authMsg","E-mail ou senha não conferem. A nuvem está indisponível agora e não achei essa conta neste aparelho.","bad"); return; }
+    if(acc.role==="admin"){ msgBox("authMsg","Conta de admin entra pelo botão <b>Login admin</b> no topo.","warn"); return; }
+    loginAs(acc); closeOverlay("authOverlay"); toast("Bem-vindo(a), "+(acc.name||acc.email)+"! 🤟"); openPanel();
+  });
+}
+function laAfterCloudLogin(profile,adminOnly){
+  var acc=laMirrorProfile(profile);
+  if(adminOnly && profile.role!=="admin"){
+    return laClient.auth.signOut().then(function(){
+      laUser=null; laProfile=null; currentUser=null; renderPublic();
+      msgBox("adminMsg","Sua conta existe na nuvem, mas ainda <b>não é admin</b>. O dono precisa promover seu e-mail a admin no banco. Depois entre aqui de novo com o mesmo e-mail e senha.","warn");
+    });
+  }
+  if(!adminOnly && profile.role==="admin"){
+    closeOverlay("authOverlay");
+    toast("Bem-vindo, admin! 🤟");
+    openPanel();
+    return Promise.resolve();
+  }
+  closeOverlay(adminOnly?"adminOverlay":"authOverlay");
+  toast("Bem-vindo(a), "+(acc.name||acc.email)+"! 🤟 Conta salva na nuvem.");
+  openPanel();
+  return Promise.resolve();
+}
+function laCloudAuthSubmit(adminOnly){
+  var email=(adminOnly?$("adminEmail").value:$("authEmail").value).trim().toLowerCase();
+  var pass=adminOnly?$("adminPass").value:$("authPass").value;
+  var name=adminOnly?"":$("authName").value.trim();
+  var msgId=adminOnly?"adminMsg":"authMsg";
+  if(!email||!pass){ msgBox(msgId,"Preencha e-mail e senha.","warn"); return; }
+  var mode=adminOnly?"login":authMode;
+  if(mode==="trial" && !trialActive()){
+    msgBox(msgId,"O teste grátis está desativado no momento. Crie sua conta ou assine um plano.","warn");
+    setAuthMode("register"); return;
+  }
+  if(mode!=="login" && pass.length<6){
+    msgBox(msgId,"Crie uma senha com pelo menos 6 letras/números para a conta na nuvem.","warn"); return;
+  }
+  var btn=adminOnly?$("adminSubmit"):$("authSubmit");
+  var oldText=btn.textContent; btn.disabled=true; btn.textContent="☁️ Conectando…";
+  function done(){ btn.disabled=false; btn.textContent=oldText; }
+  if(mode==="login"){
+    laClient.auth.signInWithPassword({email:email,password:pass}).then(function(r){
+      if(r.error) throw r.error;
+      return laSetSession(r.data.user).then(function(p){ done(); return laAfterCloudLogin(p,adminOnly); });
+    }).catch(function(err){
+      done();
+      if(laIsNetworkError(err)){ laLocalLogin(email,pass,adminOnly); return; }
+      msgBox(msgId,laCloudErrorText(err),"bad");
+    });
+    return;
+  }
+  /* Criar conta / teste grátis: sempre aluno na nuvem.
+     Professor/admin são promovidos depois pelo admin no banco/painel. */
+  var code=$("authInvite")?$("authInvite").value.trim():"";
+  laClient.auth.signUp({
+    email:email, password:pass,
+    options:{
+      data:{name:name||email.split("@")[0], wants_trial:(mode==="trial")},
+      emailRedirectTo:location.origin+location.pathname
+    }
+  }).then(function(r){
+    if(r.error) throw r.error;
+    var user=r.data.user;
+    if(user && Array.isArray(user.identities) && user.identities.length===0){
+      done();
+      msgBox(msgId,"Já existe uma conta com esse e-mail na nuvem. Toque em <b>Entrar</b> com sua senha.","warn");
+      setAuthMode("login"); return;
+    }
+    if(!r.data.session){
+      try{ localStorage.setItem("laPendingTrial",JSON.stringify({email:email,trial:mode==="trial"})); }catch(e){}
+      done();
+      msgBox(msgId,"✓ Conta criada na nuvem! Abra seu <b>e-mail</b> e toque no link de confirmação. Depois volte aqui e toque em <b>Entrar</b> — seu teste de "+trialDurationText()+" começa no primeiro acesso.","ok");
+      setAuthMode("login"); return;
+    }
+    return laSetSession(user).then(function(p){
+      done(); closeOverlay("authOverlay");
+      if(mode==="trial"){
+        toast("🎁 Teste grátis ativo por "+trialDurationText()+"! Conta salva na nuvem, entra em qualquer aparelho.");
+        gotoSection("conteudo");
+      }else{
+        toast("✓ Conta criada na nuvem. Bem-vindo(a)! 🤟");
+        openPanel();
+      }
+      if(code) toast("Convite local não vira professor na nuvem: o admin promove seu e-mail no painel.");
+    });
+  }).catch(function(err){
+    done();
+    msgBox(msgId,laCloudErrorText(err),"bad");
+  });
+}
+function laResetPassword(adminOnly){
+  var email=(adminOnly?$("adminEmail").value:$("authEmail").value).trim().toLowerCase();
+  var msgId=adminOnly?"adminMsg":"authMsg";
+  if(laRecovery && !adminOnly){
+    var np=$("newPass").value;
+    if(np.length<6){ msgBox(msgId,"Senha nova com pelo menos 6 letras/números.","warn"); return; }
+    laClient.auth.updateUser({password:np}).then(function(r){
+      if(r.error) throw r.error;
+      laRecovery=false; laApplyCloudTexts();
+      msgBox(msgId,"✓ Senha nova salva na nuvem. Agora você já está dentro da sua conta.","ok");
+      $("forgotBox").style.display="none";
+      if(laProfile) openPanel();
+    }).catch(function(err){ msgBox(msgId,laCloudErrorText(err),"bad"); });
+    return;
+  }
+  if(!email){ msgBox(msgId,"Digite seu e-mail acima primeiro.","warn"); return; }
+  laClient.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname})
+    .then(function(r){
+      if(r.error) throw r.error;
+      msgBox(msgId,"✓ Enviamos um e-mail para trocar a senha para <b>"+esc(email)+"</b>. Abra o e-mail e toque no link.","ok");
+    }).catch(function(err){ msgBox(msgId,laCloudErrorText(err),"bad"); });
+}
+function laLogout(){
+  var finish=function(){
+    if(laProfile){
+      state.accounts=state.accounts.filter(function(a){ return !(a.cloud && a.id===laProfile.id); });
+    }
+    laUser=null; laProfile=null; laProfiles=[]; laEnrollments=[]; laMessages=[]; laDataLoaded=false;
+    currentUser=null;
+    laSuppressPush=true; laOrigSave(false); laSuppressPush=false;
+    $("panel").classList.remove("open");
+    renderPublic();
+    toast("Você saiu. Sua conta continua salva na nuvem. Até logo! 🤟");
+  };
+  if(laClient) laClient.auth.signOut().then(finish).catch(finish);
+  else finish();
+}
+
+/* ---------- Alunos na nuvem (admin/professor) ---------- */
+function laAccFromProfile(p){
+  return { id:p.id,name:p.name,email:p.email,role:p.role,blocked:!!p.blocked,lifetime:!!p.lifetime,
+    trialUntil:laMs(p.trial_until),paidUntil:laMs(p.paid_until),planName:p.plan_name||"",
+    progress:Array.isArray(p.progress)?p.progress:[] };
+}
+function laCloudAccButtons(p){
+  return '<div class="row" style="min-width:220px">'
+    +'<button type="button" class="btn btn-light btn-small" data-cloud-acc="'+p.id+':renew">Renovar teste</button>'
+    +'<button type="button" class="btn btn-light btn-small" data-cloud-acc="'+p.id+':h1">+1 hora</button>'
+    +'<button type="button" class="btn btn-light btn-small" data-cloud-acc="'+p.id+':d1">+1 dia</button>'
+    +'<button type="button" class="btn btn-light btn-small" data-cloud-acc="'+p.id+':expire">Expirar agora</button>'
+    +(p.blocked
+      ? '<button type="button" class="btn btn-wine btn-small" data-cloud-acc="'+p.id+':unblock">Desbloquear</button>'
+      : '<button type="button" class="btn btn-danger btn-small" data-cloud-acc="'+p.id+':block">Bloquear</button>')
+    +"</div>";
+}
+function laBindCloudAccActions(c){
+  c.querySelectorAll("[data-cloud-acc]").forEach(function(b){
+    b.addEventListener("click",function(){
+      var parts=b.getAttribute("data-cloud-acc").split(":");
+      var p=laProfiles.find(function(x){return x.id===parts[0];});
+      if(!p) return;
+      var now=Date.now(), patch={updated_at:new Date().toISOString()};
+      if(parts[1]==="renew"){ patch.trial_until=laIso(now+trialMs()); patch.blocked=false; patch.plan_name="Teste grátis"; }
+      if(parts[1]==="h1"){ patch.trial_until=laIso(Math.max(now,laMs(p.trial_until))+3600e3); patch.blocked=false; }
+      if(parts[1]==="d1"){ patch.trial_until=laIso(Math.max(now,laMs(p.trial_until))+86400e3); patch.blocked=false; }
+      if(parts[1]==="expire"){ patch.trial_until=laIso(now-1000); if(p.paid_until) patch.paid_until=laIso(now-1000); patch.lifetime=false; }
+      if(parts[1]==="block") patch.blocked=true;
+      if(parts[1]==="unblock") patch.blocked=false;
+      b.disabled=true;
+      laClient.from("profiles").update(patch).eq("id",p.id).then(function(r){
+        if(r.error) throw r.error;
+        Object.assign(p,patch);
+        if(laProfile && p.id===laProfile.id){ laProfile=p; laMirrorProfile(p); }
+        toast("✓ Salvo na nuvem para "+p.email);
+        renderPanelContent();
+      }).catch(function(err){
+        b.disabled=false;
+        toast("⚠️ Não salvou na nuvem: "+String((err&&err.message)||err));
+      });
+    });
+  });
+  c.querySelectorAll("[data-cloud-role]").forEach(function(sel){
+    sel.addEventListener("change",function(){
+      var id=sel.getAttribute("data-cloud-role"), role=sel.value;
+      laClient.from("profiles").update({role:role,updated_at:new Date().toISOString()}).eq("id",id)
+        .then(function(r){
+          if(r.error) throw r.error;
+          var p=laProfiles.find(function(x){return x.id===id;}); if(p) p.role=role;
+          toast("✓ Papel salvo na nuvem: "+role);
+          renderPanelContent();
+        }).catch(function(err){
+          toast("⚠️ Não salvou o papel: "+String((err&&err.message)||err));
+          renderPanelContent();
+        });
+    });
+  });
+  startCountdowns(c);
+}
+function laRenderCloudStudents(c){
+  c.innerHTML='<div class="empty-box">☁️ Carregando alunos da nuvem…</div>';
+  laRefreshCloudData().then(function(){
+    if(panelTab!=="alunos" || !$("panel").classList.contains("open")) return;
+    var enrRows=laEnrollments.map(function(e){
+      var status=e.status==="pago"?"Pago":e.status==="aguardando"?"Aguardando pagamento":e.status;
+      return "<tr><td><b>"+esc(e.name||"—")+"</b><br>"+esc(e.email||"sem e-mail")+"</td>"
+        +"<td>"+esc(e.plan_name)+"<br>"+money(e.amount)+"<br>"+esc(e.method)+"</td>"
+        +"<td>"+fmtDate(laMs(e.created_at))+"</td><td>"+statusPill(status)+"</td>"
+        +'<td><div class="row" style="min-width:200px">'
+        +(e.status!=="pago"?'<button type="button" class="btn btn-wine btn-small" data-cloud-confirm-pay="'+e.id+'">✓ Confirmar pago e desbloquear</button>':"")
+        +(laProfile.role==="admin"?'<button type="button" class="btn btn-danger btn-small" data-cloud-del-enr="'+e.id+'">Excluir</button>':"")
+        +"</div></td></tr>";
+    }).join("");
+    var rows=laProfiles.map(function(p){
+      var acc=laAccFromProfile(p), info=accessInfo(acc);
+      var roleCell = laProfile.role==="admin"
+        ? '<select data-cloud-role="'+p.id+'" aria-label="Papel de '+esc(p.email)+'">'
+          +["aluno","professor","admin"].map(function(r){
+              return '<option value="'+r+'"'+(p.role===r?" selected":"")+">"+r+"</option>";
+            }).join("")+"</select>"
+        : esc(p.role);
+      return "<tr><td><b>"+esc(p.name||"—")+"</b><br>"+esc(p.email)+"</td>"
+        +"<td>"+roleCell+"</td>"
+        +"<td>"+esc(p.plan_name||"—")+"<br>"+(p.lifetime?"Vitalício":info.until?"até "+fmtDate(info.until):"—")+"</td>"
+        +"<td>"+statusPill(info.status)+(info.ok&&info.until?'<br><span class="countdown" data-countdown="'+info.until+'"></span>':"")+"</td>"
+        +"<td>"+acc.progress.length+" aula(s) concluída(s)</td>"
+        +"<td>"+laCloudAccButtons(p)+"</td></tr>";
+    }).join("");
+    c.innerHTML=
+      '<div class="editor-card"><h3>🧑‍🎓 Criar aluno novo</h3>'
+      +'<div class="notice info">Na nuvem, <b>o aluno cria a própria conta</b> pelo botão <b>🎁 Teste grátis</b> no aparelho dele, com nome, e-mail e senha dele. Depois ele aparece aqui na lista, em qualquer aparelho. O admin não cria senha por outra pessoa.</div>'
+      +'<p>Link para compartilhar: <b>'+esc(location.origin+location.pathname)+'</b></p></div>'
+      +'<div class="notice info">O pagamento acontece na plataforma (Mercado Pago etc.). Aqui você <b>confirma manualmente</b> quando o pagamento cair — aí o acesso do aluno desbloqueia <b>na nuvem, em qualquer aparelho</b>.</div>'
+      +"<h3 style='color:var(--navy)'>Matrículas (nuvem)</h3>"
+      +(laEnrollments.length
+        ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Data</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+enrRows+"</tbody></table>"
+        : '<div class="empty-box">Nenhuma matrícula na nuvem ainda.</div>')
+      +"<h3 style='color:var(--navy);margin-top:28px'>Contas na nuvem (aluno, professor e admin)</h3>"
+      +(laProfiles.length
+        ? '<table class="list"><thead><tr><th>Conta</th><th>Papel</th><th>Plano / validade</th><th>Situação</th><th>Progresso</th><th>Ações</th></tr></thead><tbody>'+rows+"</tbody></table>"
+        : '<div class="empty-box">Nenhuma conta na nuvem ainda.</div>');
+    laBindCloudAccActions(c);
+    c.querySelectorAll("[data-cloud-confirm-pay]").forEach(function(b){
+      b.addEventListener("click",function(){
+        var e=laEnrollments.find(function(x){return x.id===b.getAttribute("data-cloud-confirm-pay");});
+        if(!e) return;
+        b.disabled=true;
+        laClient.from("enrollments").update({status:"pago",updated_at:new Date().toISOString()}).eq("id",e.id)
+          .then(function(r){
+            if(r.error) throw r.error;
+            e.status="pago";
+            var target=laProfiles.find(function(p){return p.id===e.student_id;})
+              || laProfiles.find(function(p){return e.email && p.email===String(e.email).toLowerCase();});
+            if(!target){ toast("✓ Pagamento confirmado na nuvem. O aluno precisa ter conta com o mesmo e-mail para desbloquear."); renderPanelContent(); return; }
+            var plan=state.plans.find(function(p){return p.name===e.plan_name;});
+            var days=plan?Number(plan.days):30;
+            var patch={plan_name:e.plan_name,blocked:false,updated_at:new Date().toISOString()};
+            if(days===0) patch.lifetime=true;
+            else patch.paid_until=laIso(Math.max(Date.now(),laMs(target.paid_until))+days*86400e3);
+            return laClient.from("profiles").update(patch).eq("id",target.id).then(function(r2){
+              if(r2.error) throw r2.error;
+              Object.assign(target,patch);
+              toast("✓ Pagamento confirmado e acesso de "+target.email+" desbloqueado na nuvem!");
+              renderPanelContent();
+            });
+          }).catch(function(err){
+            b.disabled=false;
+            toast("⚠️ Não confirmou na nuvem: "+String((err&&err.message)||err));
+          });
+      });
+    });
+    c.querySelectorAll("[data-cloud-del-enr]").forEach(function(b){
+      b.addEventListener("click",function(){
+        var id=b.getAttribute("data-cloud-del-enr");
+        laClient.from("enrollments").delete().eq("id",id).then(function(r){
+          if(r.error) throw r.error;
+          laEnrollments=laEnrollments.filter(function(x){return x.id!==id;});
+          toast("Matrícula excluída da nuvem.");
+          renderPanelContent();
+        }).catch(function(err){ toast("⚠️ Não excluiu: "+String((err&&err.message)||err)); });
+      });
+    });
+  });
+}
+
+/* ---------- Matrícula, prova, aviso e chat na nuvem ---------- */
+function laCloudEnroll(){
+  var plan=state.plans.find(function(p){return p.id===enrollPlanId;});
+  if(!plan) return;
+  var sel=document.querySelector('input[name="payMethod"]:checked');
+  if(!sel){ msgBox("enrollMsg","Escolha a forma de pagamento.","warn"); return; }
+  var method=sel.value;
+  var link=(plan.payLinks&&plan.payLinks[method])||plan.checkout||"";
+  if(!link){ msgBox("enrollMsg","Este plano ainda não tem link de pagamento. Fale com a Libras Ativa no Contato.","bad"); return; }
+  var enr={ id:uid(), planId:plan.id, planName:plan.name, price:Number(plan.price)||0, days:plan.days,
+    method:method, platform:plan.platform,
+    name:$("enrollName").value.trim(), email:$("enrollEmail").value.trim().toLowerCase(),
+    phone:$("enrollPhone").value.trim(), status:"Aguardando pagamento", createdAt:Date.now(), paidAt:0 };
+  state.enrollments.unshift(enr); save();
+  window.open(link,"_blank","noopener");
+  var row={ student_id:laUser?laUser.id:null, name:enr.name, email:enr.email,
+    plan_name:plan.name, amount:Number(plan.price)||null,
+    method:method+" · "+plan.platform, status:"aguardando" };
+  laClient.from("enrollments").insert(row).then(function(r){
+    if(r.error) throw r.error;
+    msgBox("enrollMsg","✓ Matrícula salva <b>na nuvem</b> como <b>Aguardando pagamento</b>. O checkout abriu em outra aba — pague por lá. Depois do pagamento, o administrador confirma e libera seu acesso em qualquer aparelho.","ok");
+    toast("Matrícula salva na nuvem: aguardando pagamento.");
+  }).catch(function(err){
+    msgBox("enrollMsg","✓ Matrícula registrada neste aparelho como <b>Aguardando pagamento</b> (a nuvem não respondeu: "+esc(String((err&&err.message)||err))+"). O checkout abriu em outra aba — pague por lá.","warn");
+  });
+}
+function laCloudSubmitAssessment(btn,c){
+  var acc=myAccount();
+  var a=state.assessments.find(function(x){return x.id===btn.getAttribute("data-submit-assessment");});
+  if(!a||!acc) return;
+  if(a.locked&&!hasAccess()){ toast("🔒 Bloqueado: "+lockedAccessText()+"."); return; }
+  var answers=(a.questions||[]).map(function(q,qi){
+    if(q.type==="texto"){ var t=c.querySelector('[data-answer="'+a.id+':'+qi+'"]'); return t?t.value.trim():""; }
+    var r=c.querySelector('input[name="ans-'+a.id+'-'+qi+'"]:checked'); return r?r.value:"";
+  });
+  if(answers.some(function(x){return !x;})){ toast("Responda todas as perguntas antes de enviar."); return; }
+  var sub=state.assessmentSubmissions.find(function(x){return x.assessmentId===a.id&&x.accountId===acc.id;});
+  if(!sub){ sub={id:uid(),assessmentId:a.id,accountId:acc.id}; state.assessmentSubmissions.push(sub); }
+  sub.studentName=acc.name; sub.studentEmail=acc.email; sub.answers=answers; sub.submittedAt=Date.now();
+  sub.manualScore=null; sub.teacherComment="";
+  var g=gradeSubmission(a,answers); sub.autoScore=g.earned; sub.totalScore=g.total;
+  save();
+  if(laUser && acc.cloud){
+    btn.disabled=true;
+    laClient.from("assessment_submissions").upsert({
+      assessment_id:a.id, student_id:laUser.id, answers:answers, score:g.earned, comment:""
+    },{onConflict:"assessment_id,student_id"}).select("*").single().then(function(r){
+      if(r.error) throw r.error;
+      sub.id=r.data.id; sub.cloud=true; sub.manualScore=Number(r.data.score);
+      save(); renderPanelContent();
+      toast("✓ Respostas salvas na nuvem! "+submissionScoreText(a,sub));
+    }).catch(function(err){
+      btn.disabled=false; renderPanelContent();
+      toast("Respostas salvas neste aparelho; a nuvem não respondeu: "+String((err&&err.message)||err));
+    });
+  }else{
+    renderPanelContent();
+    toast("✓ Respostas enviadas! "+submissionScoreText(a,sub));
+  }
+}
+function laCloudSaveCorrection(btn,c){
+  var id=btn.getAttribute("data-save-sub");
+  var sub=state.assessmentSubmissions.find(function(x){return x.id===id;}); if(!sub) return;
+  var comment=c.querySelector('[data-sub-comment="'+id+'"]');
+  var score=c.querySelector('[data-sub-score="'+id+'"]');
+  sub.teacherComment=comment?comment.value:"";
+  sub.manualScore=score&&score.value!==""?Number(score.value):null;
+  sub.correctedBy=currentUser.name||currentUser.email; sub.correctedAt=Date.now();
+  save();
+  if(laIsStaff() && sub.cloud){
+    btn.disabled=true;
+    laClient.from("assessment_submissions").update({
+      score:sub.manualScore, comment:sub.teacherComment
+    }).eq("id",id).then(function(r){
+      if(r.error) throw r.error;
+      toast("✓ Correção salva na nuvem para o aluno.");
+      renderPanelContent();
+    }).catch(function(err){
+      btn.disabled=false;
+      toast("Correção salva neste aparelho; a nuvem não respondeu: "+String((err&&err.message)||err));
+    });
+  }else{
+    renderPanelContent();
+    toast("✓ Correção salva para o aluno.");
+  }
+}
+function laParseAviso(m){
+  try{
+    var o=JSON.parse(m.body);
+    if(o && o.__aviso) return o;
+  }catch(e){}
+  return null;
+}
+function laCloudMessagesHtml(){
+  if(!laMessages.length) return '<div class="empty-box">Nenhuma mensagem na nuvem ainda.</div>';
+  return laMessages.map(function(m){
+    var aviso=laParseAviso(m);
+    var title=aviso?aviso.title:(m.sender_name||"Visitante");
+    var body=aviso?aviso.body:m.body;
+    return '<div class="card" style="margin-bottom:14px"><b>'+esc(title)+'</b> '
+      +(aviso?'<span class="status-pill st-info">aviso para: '+esc(aviso.to||"todos")+"</span>":"")
+      +"<p>"+esc(body)+"</p>"
+      +(m.reply?'<p><b>Resposta da equipe:</b> '+esc(m.reply)+"</p>":"")
+      +'<p style="color:var(--muted);font-size:.9rem">'+fmtDate(laMs(m.created_at))+" · "+esc(m.sender_email||m.sender_name||"")+"</p>"
+      +(laIsStaff() && !aviso
+        ? '<div class="row"><div class="field" style="flex:1"><label>Responder</label><input id="laReply-'+m.id+'" type="text" placeholder="Digite a resposta"></div>'
+          +'<button type="button" class="btn btn-wine btn-small" data-cloud-reply="'+m.id+'">Enviar resposta</button></div>'
+        : "")
+      +"</div>";
+  }).join("");
+}
+function laBindCloudReplies(c){
+  c.querySelectorAll("[data-cloud-reply]").forEach(function(b){
+    b.addEventListener("click",function(){
+      var id=b.getAttribute("data-cloud-reply");
+      var inp=$("laReply-"+id);
+      var text=inp?inp.value.trim():"";
+      if(!text){ toast("Escreva a resposta."); return; }
+      b.disabled=true;
+      laClient.from("messages").update({reply:text}).eq("id",id).then(function(r){
+        if(r.error) throw r.error;
+        var m=laMessages.find(function(x){return x.id===id;}); if(m) m.reply=text;
+        toast("✓ Resposta salva na nuvem.");
+        renderPanelContent();
+      }).catch(function(err){
+        b.disabled=false;
+        toast("⚠️ Não salvou a resposta: "+String((err&&err.message)||err));
+      });
+    });
+  });
+}
+function laAppendCloudMessages(c,heading){
+  var box=document.createElement("div");
+  box.innerHTML="<h3 style='color:var(--navy);margin-top:28px'>"+esc(heading)+"</h3>"
+    +'<div class="empty-box">☁️ Carregando mensagens da nuvem…</div>';
+  c.appendChild(box);
+  laRefreshCloudData().then(function(){
+    box.innerHTML="<h3 style='color:var(--navy);margin-top:28px'>"+esc(heading)+"</h3>"+laCloudMessagesHtml();
+    laBindCloudReplies(box);
+  });
+}
+
+/* ---------- Ajustes de telas existentes com a nuvem ativa ---------- */
+var laOrigOpenAuth=openAuth;
+openAuth=function(mode){ laOrigOpenAuth(mode); laApplyCloudTexts(); };
+var laOrigOpenAdminLogin=openAdminLogin;
+openAdminLogin=function(){
+  laOrigOpenAdminLogin();
+  if(!laCloudOk) return;
+  $("adminTitle").textContent="Login admin";
+  $("adminSubmit").textContent="Entrar";
+  $("adminIntro").innerHTML="Área do dono do site. A conta de admin fica <b>na nuvem</b> ☁️ e entra em qualquer aparelho pelo mesmo link. "
+    +"Primeira vez? Crie sua conta em <b>Entrar → Criar conta</b> com seu e-mail; depois seu e-mail é promovido a admin no banco e você entra aqui com a mesma senha.";
+  var fb=document.querySelector("#adminForgotBox .notice");
+  if(fb) fb.innerHTML="Vamos enviar um <b>e-mail para trocar a senha</b> do admin para o endereço digitado acima.";
+  var rb=$("btnAdminReset");
+  if(rb) rb.textContent="Enviar e-mail para trocar a senha";
+};
+var laOrigRenderStudents=renderStudents;
+renderStudents=function(c){
+  if(laIsStaff()) return laRenderCloudStudents(c);
+  return laOrigRenderStudents(c);
+};
+var laOrigRenderTrialAdmin=renderTrialAdmin;
+renderTrialAdmin=function(c){
+  laOrigRenderTrialAdmin(c);
+  if(!laIsStaff()) return;
+  var heads=c.querySelectorAll("h3");
+  var target=null;
+  heads.forEach(function(h){ if(h.textContent.indexOf("Contas e estados")>=0) target=h; });
+  if(!target) return;
+  var old=target.nextElementSibling;
+  var box=document.createElement("div");
+  box.innerHTML='<div class="empty-box">☁️ Carregando contas da nuvem…</div>';
+  target.parentNode.insertBefore(box,old);
+  if(old) old.remove();
+  laRefreshCloudData().then(function(){
+    var alunos=laProfiles.filter(function(p){return p.role==="aluno";});
+    var rows=alunos.map(function(p){
+      var acc=laAccFromProfile(p), info=accessInfo(acc);
+      return "<tr><td><b>"+esc(p.name||"—")+"</b><br>"+esc(p.email)+"</td>"
+        +"<td>"+(p.trial_until?fmtDate(laMs(p.trial_until)):"—")
+        +(info.ok&&info.until?'<br><span class="countdown" data-countdown="'+info.until+'"></span>':"")+"</td>"
+        +"<td>"+statusPill(info.status)+"</td>"
+        +"<td>"+laCloudAccButtons(p)+"</td></tr>";
+    }).join("");
+    box.innerHTML=alunos.length
+      ? '<table class="list"><thead><tr><th>Aluno (nuvem)</th><th>Vence em</th><th>Estado</th><th>Ações</th></tr></thead><tbody>'+rows+"</tbody></table>"
+      : '<div class="empty-box">Nenhuma conta de aluno na nuvem ainda.</div>';
+    laBindCloudAccActions(box);
+  });
+};
+var laOrigRenderDashboard=renderDashboard;
+renderDashboard=function(c){
+  laOrigRenderDashboard(c);
+  if(!laCloudOk) return;
+  var notice=c.querySelector(".notice.info");
+  if(notice) notice.innerHTML="Contas, matrículas, provas e mensagens ficam salvas <b>na nuvem</b> ☁️ e aparecem em qualquer aparelho pelo mesmo link. Os números abaixo misturam a reserva local; a lista oficial fica em <b>Alunos e matrículas</b>.";
+  c.querySelectorAll("p").forEach(function(p){
+    if(p.textContent.indexOf("Nuvem/sincronização")>=0)
+      p.innerHTML="✅ <b>Nuvem/sincronização entre aparelhos:</b> ligada (Supabase grátis). Aluno, professor e admin entram pelo mesmo link em qualquer aparelho.";
+  });
+};
+var laOrigRenderTeachers=renderTeachers;
+renderTeachers=function(c){
+  laOrigRenderTeachers(c);
+  if(!laIsStaff()) return;
+  var card=c.querySelector(".editor-card");
+  if(card){
+    var p=card.querySelector("p");
+    if(p) p.innerHTML="Na nuvem, o professor <b>cria a própria conta</b> em Entrar → Criar conta. Depois o admin promove o e-mail dele para <b>professor</b> na aba <b>Alunos e matrículas</b>. Assim ele entra em qualquer aparelho pelo mesmo link.";
+  }
+  var box=document.createElement("div");
+  box.innerHTML="<h3 style='color:var(--navy);margin-top:24px'>Professores na nuvem</h3>"
+    +'<div class="empty-box">☁️ Carregando…</div>';
+  c.appendChild(box);
+  laRefreshCloudData().then(function(){
+    var profs=laProfiles.filter(function(p){return p.role==="professor";});
+    box.innerHTML="<h3 style='color:var(--navy);margin-top:24px'>Professores na nuvem</h3>"
+      +(profs.length
+        ? '<table class="list"><thead><tr><th>Professor</th><th>Criado em</th></tr></thead><tbody>'
+          +profs.map(function(p){
+              return "<tr><td><b>"+esc(p.name||"—")+"</b><br>"+esc(p.email)+"</td><td>"+fmtDate(laMs(p.created_at))+"</td></tr>";
+            }).join("")+"</tbody></table>"
+        : '<div class="empty-box">Nenhum professor na nuvem ainda. A pessoa cria a conta e o admin promove em Alunos e matrículas.</div>');
+  });
+};
+var laOrigRenderTeacherClasses=renderTeacherClasses;
+renderTeacherClasses=function(c){
+  laOrigRenderTeacherClasses(c);
+  if(!laIsStaff()) return;
+  var box=document.createElement("div");
+  box.innerHTML="<h3 style='color:var(--navy);margin-top:24px'>Alunos na nuvem</h3>"
+    +'<div class="empty-box">☁️ Carregando…</div>';
+  c.appendChild(box);
+  laRefreshCloudData().then(function(){
+    var alunos=laProfiles.filter(function(p){return p.role==="aluno";});
+    box.innerHTML="<h3 style='color:var(--navy);margin-top:24px'>Alunos na nuvem</h3>"
+      +(alunos.length
+        ? '<table class="list"><thead><tr><th>Aluno</th><th>Situação</th><th>Progresso</th></tr></thead><tbody>'
+          +alunos.map(function(p){
+              var acc=laAccFromProfile(p);
+              return "<tr><td><b>"+esc(p.name||"—")+"</b><br>"+esc(p.email)+"</td><td>"+statusPill(accessInfo(acc).status)+"</td><td>"+acc.progress.length+" aula(s) concluída(s)</td></tr>";
+            }).join("")+"</tbody></table>"
+        : '<div class="empty-box">Nenhum aluno na nuvem ainda.</div>');
+  });
+};
+var laOrigRenderMessages=renderMessages;
+renderMessages=function(c){
+  laOrigRenderMessages(c);
+  if(laUser) laAppendCloudMessages(c,"Mensagens e avisos da nuvem");
+};
+var laOrigRenderChatInbox=renderChatInbox;
+renderChatInbox=function(c){
+  laOrigRenderChatInbox(c);
+  if(!laIsStaff()) return;
+  var notice=c.querySelector(".notice.warn");
+  if(notice) notice.innerHTML="<b>Chat na nuvem:</b> mensagens enviadas pelo chat do site chegam aqui, de qualquer aparelho. Abaixo ficam as conversas da nuvem; as locais são só reserva deste aparelho.";
+  laAppendCloudMessages(c,"Conversas da nuvem");
+};
+var laOrigRenderAssessments=renderAssessments;
+renderAssessments=function(c){
+  laOrigRenderAssessments(c);
+  if(!laUser) return;
+  var notice=c.querySelector(".notice.info");
+  if(notice){
+    notice.innerHTML = currentUser.role==="aluno"
+      ? "Responda e toque em enviar. Sua resposta e nota ficam salvas <b>na nuvem</b> ☁️, em qualquer aparelho."
+      : "Crie a prova ou atividade, adicione perguntas e publique. Tudo salva sozinho com <b>✓ Salvo!</b> no topo e sincroniza <b>na nuvem</b> ☁️. Respostas dos alunos chegam aqui de qualquer aparelho.";
+  }
+  if(!laDataLoaded){
+    laRefreshCloudData().then(function(){
+      if(panelTab==="provas" && $("panel").classList.contains("open")) renderPanelContent();
+    });
+  }
+};
+
+/* ---------- Interceptação dos formulários/botões existentes ---------- */
+document.addEventListener("submit",function(e){
+  if(!laClient) return;
+  var id=e.target && e.target.id;
+  if(id==="authForm"){ e.preventDefault(); e.stopPropagation(); laCloudAuthSubmit(false); }
+  else if(id==="adminForm"){ e.preventDefault(); e.stopPropagation(); laCloudAuthSubmit(true); }
+  else if(id==="enrollForm"){ e.preventDefault(); e.stopPropagation(); laCloudEnroll(); }
+  else if(id==="chatForm"){
+    e.preventDefault(); e.stopPropagation();
+    var text=$("chatInput").value.trim();
+    var attachment=chatPendingAttachment;
+    sendChatMessage();
+    if(text || attachment){
+      var name=currentUser?currentUser.name:($("chatName").value.trim()||"Visitante");
+      var email=currentUser?currentUser.email:$("chatEmail").value.trim();
+      laClient.from("messages").insert({
+        sender_id:laUser?laUser.id:null,
+        sender_name:name||"Visitante",
+        sender_email:String(email||"").toLowerCase(),
+        body:text+(attachment?"\n[anexo enviado só neste aparelho: "+attachment.name+"]":"")
+      }).then(function(r){
+        if(r.error) throw r.error;
+        toast("✓ Mensagem salva na nuvem.");
+      }).catch(function(err){
+        toast("Mensagem salva neste aparelho; a nuvem não respondeu: "+String((err&&err.message)||err));
+      });
+    }
+  }
+},true);
+
+document.addEventListener("click",function(e){
+  if(!laClient) return;
+  var t=e.target;
+  function stop(){ e.preventDefault(); e.stopPropagation(); }
+  if(t.id==="btnResetPass"){ stop(); laResetPassword(false); return; }
+  if(t.id==="btnAdminReset"){ stop(); laResetPassword(true); return; }
+  if(t.id==="btnLogout" || t.id==="btnPanelLogout"){ stop(); laLogout(); return; }
+  if(t.id==="btnSaveTop" && laIsStaff()){
+    stop(); save(false); renderPublic(); laPushSiteState(true); return;
+  }
+  if(t.id==="chatMenu"){ stop(); toast("Chat salvo na nuvem. Sem IA; quem responde é a equipe da Libras Ativa."); return; }
+  var createStudent=t.closest ? t.closest("#btnCreateStudent") : null;
+  if(createStudent && laIsStaff()){
+    stop();
+    toast("Na nuvem o aluno cria a própria conta pelo Teste grátis no aparelho dele. Depois ele aparece aqui na lista.");
+    return;
+  }
+  var createProf=t.closest ? t.closest("#btnCreateProf") : null;
+  if(createProf && laIsStaff()){
+    stop();
+    toast("Na nuvem o professor cria a própria conta e o admin promove o e-mail dele em Alunos e matrículas.");
+    return;
+  }
+  var submitBtn=t.closest ? t.closest("[data-submit-assessment]") : null;
+  if(submitBtn){ stop(); laCloudSubmitAssessment(submitBtn,$("panelContent")); return; }
+  var saveSub=t.closest ? t.closest("[data-save-sub]") : null;
+  if(saveSub){ stop(); laCloudSaveCorrection(saveSub,$("panelContent")); return; }
+  var sendMsg=t.closest ? t.closest("#btnSendMsg") : null;
+  if(sendMsg && laIsStaff()){
+    stop();
+    var title=$("msgTitle").value.trim(), body=$("msgBody").value.trim();
+    if(!title||!body){ toast("Escreva o título e a mensagem."); return; }
+    var to=$("msgTo").value;
+    state.messages.unshift({id:uid(),title:title,body:body,to:to,from:currentUser.email,createdAt:Date.now()});
+    save();
+    laClient.from("messages").insert({
+      sender_id:laUser?laUser.id:null,
+      sender_name:currentUser.name||"Equipe Libras Ativa",
+      sender_email:currentUser.email,
+      body:JSON.stringify({__aviso:true,title:title,body:body,to:to})
+    }).then(function(r){
+      if(r.error) throw r.error;
+      toast("✓ Aviso salvo na nuvem.");
+      renderPanelContent();
+    }).catch(function(err){
+      toast("Aviso salvo neste aparelho; a nuvem não respondeu: "+String((err&&err.message)||err));
+      renderPanelContent();
+    });
+    return;
+  }
+},true);
+
+/* ---------- Início da nuvem ---------- */
+(function laInit(){
+  if(!window.supabase || !window.supabase.createClient){
+    /* Sem CDN/internet: site continua local, como reserva. */
+    return;
+  }
+  try{
+    laClient=window.supabase.createClient(LA_SUPABASE_URL,LA_SUPABASE_KEY,{
+      auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+    });
+  }catch(e){ laClient=null; return; }
+  laCloudOk=true;
+  laApplyCloudTexts();
+  if(/type=recovery/.test(location.hash||"")) laRecovery=true;
+
+  laClient.auth.onAuthStateChange(function(event,session){
+    if(event==="PASSWORD_RECOVERY"){
+      laRecovery=true;
+      if(session && session.user){
+        laSetSession(session.user).then(function(){
+          openAuth("login");
+          $("forgotBox").style.display="";
+          laApplyCloudTexts();
+          msgBox("authMsg","Crie sua <b>senha nova</b> abaixo para terminar de trocar a senha.","ok");
+        });
+      }
+      return;
+    }
+    if(event==="SIGNED_OUT"){
+      laUser=null; laProfile=null;
+      return;
+    }
+    if(session && session.user && (!laUser || laUser.id!==session.user.id)){
+      laSetSession(session.user).catch(function(){});
+    }
+  });
+
+  /* Visitante e todo mundo leem o modelo salvo na nuvem */
+  laClient.from("site_state").select("data,updated_at").eq("id",1).maybeSingle()
+    .then(function(r){
+      if(r.error) throw r.error;
+      var data=r.data?r.data.data:null;
+      if(data && Object.keys(data).length){
+        laApplyCloudState(data);
+      }
+      laBaselineHash=laPublicHash();
+      return laClient.auth.getSession();
+    })
+    .then(function(r){
+      var session=r && r.data ? r.data.session : null;
+      if(session && session.user){
+        return laSetSession(session.user).then(function(){
+          /* Primeira sincronização: nuvem vazia + equipe logada = sobe o modelo atual */
+          return laClient.from("site_state").select("data").eq("id",1).maybeSingle()
+            .then(function(r2){
+              var data=r2.data?r2.data.data:null;
+              if(laIsStaff() && (!data || !Object.keys(data).length)){
+                return laPushSiteState(false);
+              }
+              laBaselineHash=laPublicHash();
+              return true;
+            });
+        });
+      }
+      return true;
+    })
+    .catch(function(){
+      /* Nuvem indisponível: mantém modelo embutido/local, sem quebrar o site. */
+      laBaselineHash=laPublicHash();
+    });
+})();
+</script>
 
 <div id="monica-content-root" class="monica-widget" style="pointer-events: auto;"></div></body></html>
