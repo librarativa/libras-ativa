@@ -2094,7 +2094,15 @@ function renderStudents(c){
       +"</div></td></tr>";
   }).join("");
   c.innerHTML=
-    '<div class="notice info">O pagamento acontece na plataforma (Mercado Pago etc.). Aqui você <b>confirma manualmente</b> quando o pagamento cair — aí o acesso do aluno desbloqueia neste aparelho. Confirmação automática precisa de configuração na plataforma.</div>'
+    '<div class="editor-card"><h3>🧑‍🎓 Criar aluno novo</h3>'
+    +'<p style="color:var(--muted)">Só o admin cria aluno aqui. O aluno entra depois pelo botão Entrar, com o e-mail e a senha temporária. A conta fica salva neste aparelho/navegador.</p>'
+    +'<div class="row">'
+    +field("Nome do aluno","","id=\"newStudentName\"")
+    +field("E-mail do aluno","","id=\"newStudentEmail\" type=\"email\"")
+    +field("Senha temporária","","id=\"newStudentPass\" type=\"password\"")
+    +'</div><label class="check-line"><input type="checkbox" id="newStudentTrial" checked> Começar teste grátis de '+esc(trialDurationText())+'</label>'
+    +'<div class="row" style="margin-top:12px"><button type="button" class="btn btn-wine" id="btnCreateStudent">Criar conta de aluno</button></div></div>'
+    +'<div class="notice info">O pagamento acontece na plataforma (Mercado Pago etc.). Aqui você <b>confirma manualmente</b> quando o pagamento cair — aí o acesso do aluno desbloqueia neste aparelho. Confirmação automática precisa de configuração na plataforma.</div>'
     +"<h3 style='color:var(--navy)'>Matrículas</h3>"
     +(state.enrollments.length
       ? '<table class="list"><thead><tr><th>Cliente</th><th>Plano</th><th>Data</th><th>Situação</th><th>Ações</th></tr></thead><tbody>'+enrRows+"</tbody></table>"
@@ -2103,6 +2111,20 @@ function renderStudents(c){
     +(alunos.length
       ? '<table class="list"><thead><tr><th>Aluno</th><th>Plano / validade</th><th>Situação</th><th>Progresso</th><th>Ações</th></tr></thead><tbody>'+aluRows+"</tbody></table>"
       : '<div class="empty-box">Nenhum aluno ainda. Aluno cria conta em Entrar ou no Teste grátis.</div>');
+  $("btnCreateStudent").addEventListener("click",function(){
+    var name=$("newStudentName").value.trim(), email=$("newStudentEmail").value.trim().toLowerCase(), pass=$("newStudentPass").value;
+    var startTrial=$("newStudentTrial").checked;
+    if(!name||!email||pass.length<4){ toast("Preencha nome, e-mail e senha temporária (mín. 4)."); return; }
+    if(findAccount(email)){ toast("Já existe conta com esse e-mail neste aparelho."); return; }
+    hashPass(pass).then(function(h){
+      var now=Date.now();
+      state.accounts.push({id:uid(),name:name,email:email,phone:"",role:"aluno",passHash:h,
+        createdAt:now,lastAccess:0,blocked:false,lifetime:false,
+        trialStart:startTrial?now:0,trialUntil:startTrial?now+trialMs():0,paidUntil:0,
+        planName:startTrial?"Teste grátis":"",progress:[]});
+      save(); renderPanelContent(); toast("✓ Aluno criado: "+email);
+    });
+  });
   c.querySelectorAll("[data-confirm-pay]").forEach(function(b){
     b.addEventListener("click",function(){
       var e=state.enrollments[Number(b.getAttribute("data-confirm-pay"))];
